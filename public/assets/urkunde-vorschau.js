@@ -10,13 +10,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const adresse = new URL(rahmen.dataset.urkundeVorschau, location.href);
         adresse.searchParams.set('live', '1');
         formular.querySelectorAll('[data-urkunde-feld]').forEach((feld) => {
-            if (feld.name) { adresse.searchParams.set(feld.name, feld.value); }
+            if (!feld.name || ((feld.type === 'checkbox' || feld.type === 'radio') && !feld.checked)) { return; }
+            adresse.searchParams.set(feld.name, feld.value);
         });
         rahmen.src = adresse.pathname + adresse.search;
     };
-    formular.addEventListener('input', (ereignis) => {
+    // Häkchen und Auswahlknöpfe melden „change“ zuverlässiger als „input“
+    ['input', 'change'].forEach((art) => formular.addEventListener(art, (ereignis) => {
         if (!ereignis.target.matches('[data-urkunde-feld]')) { return; }
         clearTimeout(warten);
         warten = setTimeout(aktualisieren, 350);
-    });
+    }));
 });

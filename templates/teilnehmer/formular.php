@@ -14,7 +14,10 @@ $neu = $teilnahmeId === null;
 $this->layout('layout', ['titel' => $neu ? t('Teilnehmer erfassen') : t('Teilnehmer bearbeiten'), 'turnier' => $turnier, 'aktiv' => 'teilnehmer']);
 $disziplinen = array_filter(explode(',', (string) $werte['disziplinen']));
 ?>
-<h1><?= $neu ? te('Teilnehmer erfassen') : e($werte['vorname'] . ' ' . $werte['nachname']) ?></h1>
+<div class="titelzeile">
+    <h1><?= $neu ? te('Teilnehmer erfassen') : e($werte['vorname'] . ' ' . $werte['nachname']) ?></h1>
+    <?php if (!$neu): ?><a class="knopf" href="<?= e(url("turnier/$tid/druck/teilnehmerurkunden", ['teilnahme' => [$teilnahmeId]])) ?>" target="_blank">🎗 <?= te('Teilnehmerurkunde') ?></a><?php endif; ?>
+</div>
 <div class="zwei-spalten">
     <form method="post" action="<?= e(url("turnier/$tid/teilnehmer")) ?>" class="karte formular">
         <?= csrf_feld() ?>

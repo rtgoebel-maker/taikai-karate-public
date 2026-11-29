@@ -1,5 +1,6 @@
 <?php
 /**
+ * @var list<array{id: int, name: string}> $vereine Vereine mit Teilnehmern (Teilnehmerurkunden)
  * @var array<string, mixed> $turnier
  * @var list<array<string, mixed>> $tatamis
  * @var list<array<string, mixed>> $klassen
@@ -68,6 +69,18 @@ $tid = $turnier['id'];
             <a class="knopf" href="<?= e(url("turnier/$tid/druck/urkunden", ['vordruck' => 1])) ?>" target="_blank"><?= te('Nur Text (für Vordruck-Papier)') ?></a>
             <a class="knopf" href="<?= e(url("turnier/$tid/druck/urkunden/gestalten")) ?>">🎨 <?= te('Urkunden gestalten …') ?> <span class="klein"><?= te('(Logos, Unterschriften, Vorschau)') ?></span></a>
         </div>
+        <h3><?= te('Teilnehmerurkunden') ?></h3>
+        <p class="hilfe"><?= te('Ohne Platzierung und ohne Klasse – eine je Teilnehmer mit mindestens einem Start. Für einzelne Teilnehmer: unter „Teilnehmer“ ankreuzen oder auf der Seite des Teilnehmers.') ?></p>
+        <form method="get" action="<?= e(url("turnier/$tid/druck/teilnehmerurkunden")) ?>" target="_blank" class="formular">
+            <label><?= te('Verein') ?>
+                <select name="verein">
+                    <option value=""><?= te('Alle Vereine') ?></option>
+                    <?php foreach ($vereine as $v): ?><option value="<?= (int) $v['id'] ?>"><?= e($v['name']) ?></option><?php endforeach; ?>
+                </select></label>
+            <label class="check"><input type="checkbox" name="ohne_platz" value="1"> <?= te('nur Teilnehmer ohne Platz 1–3') ?></label>
+            <label class="check"><input type="checkbox" name="vordruck" value="1"> <?= te('nur Text (für Vordruck-Papier)') ?></label>
+            <button class="knopf" type="submit">🎗 <?= te('Teilnehmerurkunden') ?></button>
+        </form>
     </section>
 
     <section class="karte">

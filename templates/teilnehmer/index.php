@@ -35,12 +35,16 @@ $statusTag = ['gemeldet' => '', 'anwesend' => 'ok', 'gesperrt' => 'fehler', 'abg
     </select>
     <button class="knopf" type="submit"><?= te('Filtern') ?></button>
 </form>
+<form method="get" action="<?= e(url("turnier/$tid/druck/teilnehmerurkunden")) ?>" target="_blank" id="teilnehmerurkunden" class="knopfleiste">
+    <button class="knopf klein" type="submit">🎗 <?= te('Teilnehmerurkunde für angekreuzte Teilnehmer') ?></button>
+</form>
 <div class="tabelle-scroll">
 <table class="tabelle">
-    <thead><tr><th><?= te('Nr.') ?></th><th><?= te('Name') ?></th><th><?= te('Verein') ?></th><th><?= te('G.') ?></th><th><?= te('Alter') ?></th><th><?= te('Grad') ?></th><th><?= te('Meldung') ?></th><th><?= te('Klassen') ?></th><th><?= te('Status') ?></th></tr></thead>
+    <thead><tr><th><span class="unsichtbar"><?= te('Auswahl') ?></span></th><th><?= te('Nr.') ?></th><th><?= te('Name') ?></th><th><?= te('Verein') ?></th><th><?= te('G.') ?></th><th><?= te('Alter') ?></th><th><?= te('Grad') ?></th><th><?= te('Meldung') ?></th><th><?= te('Klassen') ?></th><th><?= te('Status') ?></th></tr></thead>
     <tbody>
     <?php foreach ($teilnehmer as $t): ?>
         <tr<?= in_array($t['status'], ['abgemeldet', 'nicht_erschienen'], true) ? ' class="inaktiv"' : '' ?>>
+            <td><input type="checkbox" name="teilnahme[]" value="<?= (int) $t['id'] ?>" form="teilnehmerurkunden" aria-label="<?= te('{name} für Teilnehmerurkunde auswählen', ['name' => "{$t['vorname']} {$t['nachname']}"]) ?>"></td>
             <td class="zahl"><?= e($t['startnummer']) ?></td>
             <td><a href="<?= e(url("turnier/$tid/teilnehmer/{$t['id']}")) ?>"><strong><?= e($t['nachname']) ?></strong>, <?= e($t['vorname']) ?></a></td>
             <td><?= e($t['verein']) ?></td>
@@ -71,7 +75,7 @@ $statusTag = ['gemeldet' => '', 'anwesend' => 'ok', 'gesperrt' => 'fehler', 'abg
         </tr>
     <?php endforeach; ?>
     <?php if (!$teilnehmer): ?>
-        <tr><td colspan="9" class="leise"><?= te('Keine Teilnehmer gefunden.') ?></td></tr>
+        <tr><td colspan="10" class="leise"><?= te('Keine Teilnehmer gefunden.') ?></td></tr>
     <?php endif; ?>
     </tbody>
 </table>

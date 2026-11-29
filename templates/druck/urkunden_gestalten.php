@@ -31,10 +31,15 @@ $bild = static fn(string $art, string $alt): string => isset($logos[$art])
                 <input name="untertitel" value="<?= e($urkunde['untertitel']) ?>" maxlength="200" placeholder="<?= te('z. B. Karateverband Musterland e. V.') ?>" data-urkunde-feld></label>
             <div class="zeile urkunde-zwei">
                 <?php foreach (LogoService::UNTERSCHRIFTEN as $art => $text): ?>
-                    <label><?= te('{text} – Beschriftung', ['text' => Sprache::t($text)]) ?>
-                        <input name="<?= $art ?>" value="<?= e($urkunde[$art]) ?>" maxlength="100" data-urkunde-feld></label>
+                    <div>
+                        <label><?= te('{text} – Beschriftung', ['text' => Sprache::t($text)]) ?>
+                            <input name="<?= $art ?>" value="<?= e($urkunde[$art]) ?>" maxlength="100" data-urkunde-feld></label>
+                        <label class="check klein"><input type="checkbox" name="<?= $art ?>_aus" value="1"<?= !empty($urkunde[$art . '_aus']) ? ' checked' : '' ?> data-urkunde-feld> <?= te('ohne diese Unterschrift') ?></label>
+                    </div>
                 <?php endforeach; ?>
             </div>
+            <label><?= te('Text der Teilnehmerurkunde') ?> <span class="hilfe"><?= te('statt Platz und Klasse, z. B. „für die erfolgreiche Teilnahme“') ?></span>
+                <input name="teilnahme_text" value="<?= e($urkunde['teilnahme_text']) ?>" maxlength="200" data-urkunde-feld></label>
         </section>
 
         <section class="karte">
@@ -95,6 +100,10 @@ $bild = static fn(string $art, string $alt): string => isset($logos[$art])
         <div class="karte">
             <h2><?= te('Vorschau') ?></h2>
             <p class="hilfe"><?= te('Musterurkunde – Position, Größe und Texte erscheinen sofort, neue Bilder nach dem Speichern') ?></p>
+            <div class="urkunde-art" role="radiogroup" aria-label="<?= te('Art der Musterurkunde') ?>">
+                <label class="check"><input type="radio" name="art" value="platz" checked data-urkunde-feld> <?= te('Platzurkunde') ?></label>
+                <label class="check"><input type="radio" name="art" value="teilnahme" data-urkunde-feld> <?= te('Teilnehmerurkunde') ?></label>
+            </div>
             <div class="urkunde-vorschau-rahmen"><iframe title="<?= te('Vorschau der Urkunde') ?>" data-urkunde-vorschau="<?= e($vorschau) ?>" src="<?= e($vorschau) ?>"></iframe></div>
             <div class="knopf-stapel">
                 <button class="knopf primaer" type="submit"><?= te('Urkunden-Einstellungen speichern') ?></button>

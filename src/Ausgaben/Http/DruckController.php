@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Wettkampf\Ausgaben\Http;
 
+use Wettkampf\Ausgaben\Teilnehmerurkunden;
 use Wettkampf\Ausgaben\UrkundenLayout;
+use Wettkampf\Domain\FachFehler;
 use Wettkampf\Durchfuehrung\KlassenAnsicht;
 use Wettkampf\Turnier\LogoService;
 use Wettkampf\Kern\Http\NichtGefunden;
@@ -28,7 +30,11 @@ final class DruckController extends Controller
             "SELECT id, code, bezeichnung, status FROM klasse WHERE turnier_id = ? AND status NOT IN ('offen', 'zusammengelegt') ORDER BY sortierung, code",
             [$id],
         );
-        return $this->seite('druck/center', compact('turnier', 'tatamis', 'klassen') + ['aktiv' => 'druck']);
+        $vereine = $this->db->alle(
+            'SELECT DISTINCT v.id, v.name FROM teilnahme t JOIN athlet a ON a.id = t.athlet_id JOIN verein v ON v.id = a.verein_id WHERE t.turnier_id = ? ORDER BY v.name',
+            [$id],
+        );
+        return $this->seite('druck/center', compact('turnier', 'tatamis', 'klassen', 'vereine') + ['aktiv' => 'druck']);
     }
 
     /** Urkunden gestalten: Texte, Logos (Lage, Größe), Unterschriften, Hintergrund – mit mitlaufender Vorschau. */
@@ -208,7 +214,7 @@ final class DruckController extends Controller
             foreach ($this->db->alle('SELECT p.*, s.team_id FROM platzierung p JOIN start s ON s.id = p.start_id WHERE p.klasse_id = ? ORDER BY p.platz', [$k['id']]) as $p) {
                 $person = $ansicht->person((int) $p['start_id']);
                 if ($p['team_id'] === null) {
-                    $urkunden[] = ['klasse' => $k, 'platz' => (int) $p['platz'], 'name' => $person['name'], 'verein' => $person['verein_voll'], 'team' => null];
+                    $urkunden[] = ['art' => 'platz', 'klasse' => $k, 'platz' => (int) $p['platz'], 'name' => $person['name'], 'verein' => $person['verein_voll'], 'team' => null];
                     continue;
                 }
                 $mitglieder = $this->db->alle(
@@ -217,35 +223,82 @@ final class DruckController extends Controller
                     [$p['team_id']],
                 ) ?: [['vorname' => '', 'nachname' => $person['name']]];
                 foreach ($mitglieder as $m) {
-                    $urkunden[] = ['klasse' => $k, 'platz' => (int) $p['platz'], 'name' => trim($m['vorname'] . ' ' . $m['nachname']), 'verein' => $person['verein_voll'], 'team' => $person['name']];
+                    $urkunden[] = ['art' => 'platz', 'klasse' => $k, 'platz' => (int) $p['platz'], 'name' => trim($m['vorname'] . ' ' . $m['nachname']), 'verein' => $person['verein_voll'], 'team' => $person['name']];
                 }
             }
         }
         if ($klasseId && $urkunden === []) {
             $klasse = $this->db->eine('SELECT code, status FROM klasse WHERE id = ? AND turnier_id = ?', [$klasseId, $id]) ?? throw new NichtGefunden(t('Klasse nicht gefunden.'));
-            throw new \Wettkampf\Domain\FachFehler(t('Für Klasse {code} gibt es noch keine Urkunden – bitte zuerst die Platzierungen bestätigen.', ['code' => $klasse['code']]));
+            throw new FachFehler(t('Für Klasse {code} gibt es noch keine Urkunden – bitte zuerst die Platzierungen bestätigen.', ['code' => $klasse['code']]));
         }
+        return $this->urkundenSeite($request, $turnier, $urkunden, t('Urkunden ({n})', ['n' => count($urkunden)]), ['klasse' => $klasseId]);
+    }
+
+    /**
+     * Teilnehmerurkunden – ohne Platzierung und ohne Klasse, eine je Person. ?teilnahme[]=ID für einzelne Teilnehmer,
+     * sonst alle mit Start; ?verein=ID nur ein Verein, ?ohne_platz=1 nur wer nicht auf Platz 1–3 kam, ?vordruck=1 nur Text.
+     */
+    public function teilnehmerurkunden(Request $request, int $id): Response
+    {
+        $turnier = $this->turnier($id);
+        $auswahl = $request->get('teilnahme', []);
+        $teilnahmen = array_values(array_unique(array_map('intval', array_filter(is_array($auswahl) ? $auswahl : [$auswahl], 'is_numeric'))));
+        $ohnePlatz = $request->get('ohne_platz') === '1';
+        $vereinId = $request->zahl('verein');
+        $urkunden = array_map(
+            static fn(array $p): array => $p + ['art' => 'teilnahme', 'klasse' => null, 'platz' => 0, 'team' => null],
+            (new Teilnehmerurkunden($this->db))->liste($id, $teilnahmen, $vereinId, $ohnePlatz),
+        );
+        if ($urkunden === []) {
+            throw new FachFehler($teilnahmen !== []
+                ? t('Die gewählten Teilnehmer gibt es in diesem Turnier nicht.')
+                : t('Keine Teilnehmer für Teilnehmerurkunden gefunden (berücksichtigt werden Teilnehmer mit mindestens einem Start).'));
+        }
+        return $this->urkundenSeite($request, $turnier, $urkunden, t('Teilnehmerurkunden ({n})', ['n' => count($urkunden)]), [
+            'teilnahme' => $teilnahmen, 'verein' => $vereinId, 'ohne_platz' => $ohnePlatz ? 1 : null,
+        ], "turnier/$id/druck/teilnehmerurkunden");
+    }
+
+    /**
+     * Urkunden-Druckseite (Platz- oder Teilnehmerurkunden) mit Umschalter „mit Gestaltung / nur Text (Vordruck)“.
+     *
+     * @param array<string, mixed> $turnier
+     * @param list<array<string, mixed>> $urkunden
+     * @param array<string, mixed> $parameter Adressparameter dieser Auswahl (für den Umschalter)
+     */
+    private function urkundenSeite(Request $request, array $turnier, array $urkunden, string $titel, array $parameter, ?string $pfad = null): Response
+    {
+        $id = (int) $turnier['id'];
+        $vordruck = $request->get('vordruck') === '1';
         $einstellungen = $this->urkundenEinstellungen($turnier);
+        $inhalt = $this->app->view->render('druck/urkunden', [
+            'logos' => $this->logoAdressen($id),
+            'layout' => $einstellungen['logos'],
+            'turnier' => $turnier,
+            'urkunden' => $urkunden,
+            'vordruck' => $vordruck,
+            'e' => $einstellungen,
+        ]);
+        $pfad ??= "turnier/$id/druck/urkunden";
+        $parameter = array_filter($parameter, static fn($w) => $w !== null && $w !== 0 && $w !== []);
+        return Response::html($this->app->view->render('druck/layout', [
+            'inhalt' => $inhalt,
+            'titel' => $titel,
+            'turnier' => $turnier,
+            'zusatz' => $vordruck
+                ? '<a href="' . e(url($pfad, $parameter)) . '">' . te('mit Gestaltung') . '</a>'
+                : '<a href="' . e(url($pfad, $parameter + ['vordruck' => 1])) . '">' . te('nur Text (Vordruck)') . '</a>',
+        ]));
+    }
+
+    /** @return array<string, string> Art → Bild-URL der hochgeladenen Logos, Unterschriften und des Hintergrunds */
+    private function logoAdressen(int $id): array
+    {
         $logos = [];
         foreach ((new LogoService($this->db))->vorhandene($id) as $art => $l) {
             $logos[$art] = url("turnier/$id/logo/$art", ['v' => $l['version']]);
         }
-        $inhalt = $this->app->view->render('druck/urkunden', [
-            'logos' => $logos,
-            'layout' => $einstellungen['logos'],
-            'turnier' => $turnier,
-            'urkunden' => $urkunden,
-            'vordruck' => $request->get('vordruck') === '1',
-            'e' => $einstellungen,
-        ]);
-        return Response::html($this->app->view->render('druck/layout', [
-            'inhalt' => $inhalt,
-            'titel' => t('Urkunden ({n})', ['n' => count($urkunden)]),
-            'turnier' => $turnier,
-            'zusatz' => $request->get('vordruck') === '1'
-                ? '<a href="' . e(url("turnier/$id/druck/urkunden", array_filter(['klasse' => $klasseId]))) . '">' . te('mit Gestaltung') . '</a>'
-                : '<a href="' . e(url("turnier/$id/druck/urkunden", array_filter(['klasse' => $klasseId, 'vordruck' => 1]))) . '">' . te('nur Text (Vordruck)') . '</a>',
-        ]));
+        return $logos;
     }
 
     /** Logo als Bild ausliefern (für Urkunden und Vorschau im Druckcenter). */
@@ -268,6 +321,9 @@ final class DruckController extends Controller
             'untertitel' => mb_substr($request->text('untertitel'), 0, 200),
             'unterschrift_links' => mb_substr($request->text('unterschrift_links'), 0, 100),
             'unterschrift_rechts' => mb_substr($request->text('unterschrift_rechts'), 0, 100),
+            'unterschrift_links_aus' => $request->post('unterschrift_links_aus') !== null,
+            'unterschrift_rechts_aus' => $request->post('unterschrift_rechts_aus') !== null,
+            'teilnahme_text' => mb_substr($request->text('teilnahme_text'), 0, 200),
             'logos' => self::layoutAusEingabe($request->post),
         ];
         $this->db->update('turnier', ['einstellungen' => json_encode($alle, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)], ['id' => $id]);
@@ -280,7 +336,7 @@ final class DruckController extends Controller
                 $logos->speichern($id, $art, (string) $datei['tmp_name']);
                 $geaendert[] = \Wettkampf\Kern\Sprache::t($name);
             } elseif (is_array($datei) && in_array($datei['error'] ?? 0, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
-                throw new \Wettkampf\Domain\FachFehler(t('{name}: Datei ist zu groß (max. {mb} MB bzw. die Grenze des Servers).', [
+                throw new FachFehler(t('{name}: Datei ist zu groß (max. {mb} MB bzw. die Grenze des Servers).', [
                     'name' => \Wettkampf\Kern\Sprache::t($name), 'mb' => intdiv(LogoService::maxBytes($art), 1024 * 1024),
                 ]));
             } elseif (in_array($art, (array) $request->post('logo_entfernen', []), true)) {
@@ -302,23 +358,25 @@ final class DruckController extends Controller
         $e = $this->urkundenEinstellungen($turnier);
         $layout = $e['logos'];
         if ($request->get('live') === '1') {
-            foreach (['untertitel' => 200, 'unterschrift_links' => 100, 'unterschrift_rechts' => 100] as $feld => $max) {
-                $wert = mb_substr(trim((string) (is_string($request->get($feld)) ? $request->get($feld) : '')), 0, $max);
-                $e[$feld] = $wert !== '' || $feld === 'untertitel' ? $wert : $e[$feld];
+            foreach (['untertitel' => 200, 'unterschrift_links' => 100, 'unterschrift_rechts' => 100, 'teilnahme_text' => 200] as $feld => $max) {
+                $wert = mb_substr(trim(text_wert($request->get($feld))), 0, $max);
+                $e[$feld] = $wert !== '' || $feld === 'untertitel' ? $wert : ($feld === 'teilnahme_text' ? t('für die erfolgreiche Teilnahme') : $e[$feld]);
             }
+            // Häkchen: ein nicht angekreuztes Feld fehlt in der Adresse
+            $e['unterschrift_links_aus'] = $request->get('unterschrift_links_aus') !== null;
+            $e['unterschrift_rechts_aus'] = $request->get('unterschrift_rechts_aus') !== null;
             $layout = self::layoutAusEingabe($request->query);
-        }
-        $logos = [];
-        foreach ((new LogoService($this->db))->vorhandene($id) as $art => $l) {
-            $logos[$art] = url("turnier/$id/logo/$art", ['v' => $l['version']]);
         }
         $klasse = $this->db->eine("SELECT code, bezeichnung, disziplin FROM klasse WHERE turnier_id = ? AND status <> 'zusammengelegt' ORDER BY sortierung, code LIMIT 1", [$id])
             ?? ['code' => 'K1', 'bezeichnung' => t('Kata Jugend 12–14 Jahre'), 'disziplin' => 'kata'];
+        $muster = ['name' => t('Erika Mustermann'), 'verein' => t('Karateverein Musterstadt'), 'team' => null];
         $inhalt = $this->app->view->render('druck/urkunden', [
-            'logos' => $logos,
+            'logos' => $this->logoAdressen($id),
             'layout' => $layout,
             'turnier' => $turnier,
-            'urkunden' => [['klasse' => $klasse, 'platz' => 1, 'name' => t('Erika Mustermann'), 'verein' => t('Karateverein Musterstadt'), 'team' => null]],
+            'urkunden' => [$request->get('art') === 'teilnahme'
+                ? $muster + ['art' => 'teilnahme', 'klasse' => null, 'platz' => 0]
+                : $muster + ['art' => 'platz', 'klasse' => $klasse, 'platz' => 1]],
             'vordruck' => false,
             'e' => $e,
         ]);
@@ -344,7 +402,7 @@ final class DruckController extends Controller
 
     /**
      * @param array<string, mixed> $turnier
-     * @return array{untertitel: string, unterschrift_links: string, unterschrift_rechts: string, logos: array<string, array{pos: string, groesse: int}>}
+     * @return array{untertitel: string, unterschrift_links: string, unterschrift_rechts: string, unterschrift_links_aus: bool, unterschrift_rechts_aus: bool, teilnahme_text: string, logos: array<string, array{pos: string, groesse: int}>}
      */
     private function urkundenEinstellungen(array $turnier): array
     {
@@ -353,6 +411,9 @@ final class DruckController extends Controller
             'untertitel' => (string) ($u['untertitel'] ?? ''),
             'unterschrift_links' => (string) (($u['unterschrift_links'] ?? '') ?: t('Wettkampfleitung')),
             'unterschrift_rechts' => (string) (($u['unterschrift_rechts'] ?? '') ?: t('Veranstalter')),
+            'unterschrift_links_aus' => !empty($u['unterschrift_links_aus']),
+            'unterschrift_rechts_aus' => !empty($u['unterschrift_rechts_aus']),
+            'teilnahme_text' => text_wert($u['teilnahme_text'] ?? '') ?: t('für die erfolgreiche Teilnahme'),
             'logos' => UrkundenLayout::lesen($u['logos'] ?? null),
         ];
     }
