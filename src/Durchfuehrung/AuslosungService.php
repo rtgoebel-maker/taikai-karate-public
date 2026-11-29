@@ -127,6 +127,48 @@ final class AuslosungService
         });
     }
 
+    /**
+     * Laufende (auch unterbrochene) Gruppe abbrechen: Alle Ergebnisse, Bäume und Platzierungen der Klasse werden verworfen,
+     * die Klasse ist wieder offen – Teilnehmer lassen sich ergänzen, danach neu auslosen. Die Tatami wird frei; bei
+     * dynamischer Verteilung bekommt sie sofort die nächste Gruppe. Bestätigte Klassen erst „Bestätigung aufheben“.
+     *
+     * @return int Anzahl verworfener Ergebnisse (Kämpfe bzw. Vorträge, beendet oder laufend)
+     */
+    public function abbrechen(int $turnierId, int $klasseId, string $grund): int
+    {
+        $grund = mb_substr(trim($grund), 0, 300);
+        if ($grund === '') {
+            throw new FachFehler(t('Bitte einen Grund für den Abbruch angeben (erscheint im Änderungsverlauf).'));
+        }
+        return $this->db->transaktion(function () use ($turnierId, $klasseId, $grund) {
+            $klasse = $this->klasse($turnierId, $klasseId);
+            if ($klasse['status'] === 'bestaetigt') {
+                throw new FachFehler(t('Klasse {code} ist bestätigt – bitte zuerst die Bestätigung aufheben.', ['code' => $klasse['code']]));
+            }
+            if (!in_array($klasse['status'], ['ausgelost', 'laeuft'], true)) {
+                throw new FachFehler(t('Klasse {code} ist nicht ausgelost – es gibt nichts abzubrechen.', ['code' => $klasse['code']]));
+            }
+            $ergebnisse = (int) $this->db->wert(
+                "SELECT (SELECT COUNT(*) FROM begegnung b JOIN phase p ON p.id = b.phase_id WHERE p.klasse_id = ? AND b.status IN ('beendet', 'laeuft'))
+                      + (SELECT COUNT(*) FROM auftritt a JOIN phase p ON p.id = a.phase_id WHERE p.klasse_id = ? AND a.status IN ('beendet', 'laeuft'))",
+                [$klasseId, $klasseId],
+            );
+            $tatamis = $this->db->spalte('SELECT DISTINCT t.bezeichnung FROM phase p JOIN tatami t ON t.id = p.tatami_id WHERE p.klasse_id = ?', [$klasseId]);
+            $this->db->delete('phase', ['klasse_id' => $klasseId]); // Kämpfe und Vorträge hängen per ON DELETE CASCADE daran
+            $this->db->delete('platzierung', ['klasse_id' => $klasseId]);
+            $this->db->update('auslosung', ['aktiv' => 0], ['klasse_id' => $klasseId]);
+            $this->db->query('UPDATE start SET stichentscheid = NULL WHERE klasse_id = ?', [$klasseId]);
+            $this->db->update('klasse', [
+                'status' => 'offen', 'tisch_abschluss_am' => null, 'tisch_abschluss_von' => null, 'ausruf_am' => null, 'ausruf_freigabe_am' => null,
+            ], ['id' => $klasseId]);
+            $this->protokoll->eintragen($turnierId, 'klasse', $klasseId, 'gruppe_abgebrochen', [
+                'grund' => $grund, 'ergebnisse_verworfen' => $ergebnisse, 'tatamis' => $tatamis,
+            ]);
+            (new PlanService($this->db))->nachziehen($turnierId);
+            return $ergebnisse;
+        });
+    }
+
     public function hatErgebnisse(int $klasseId): bool
     {
         return (int) $this->db->wert(

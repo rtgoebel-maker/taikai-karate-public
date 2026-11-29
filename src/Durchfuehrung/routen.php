@@ -66,6 +66,7 @@ return static function (Router $r): void {
     $r->post('/turnier/{id}/klasse/{klasseid}/loeschen', [KlassenController::class, 'loeschen'], 'turnier');
     $r->post('/turnier/{id}/klasse/{klasseid}/auslosen', [AuslosungController::class, 'auslosen'], 'turnier');
     $r->post('/turnier/{id}/klasse/{klasseid}/zuruecknehmen', [AuslosungController::class, 'zuruecknehmen'], 'turnier');
+    $r->post('/turnier/{id}/klasse/{klasseid}/abbrechen', [AuslosungController::class, 'abbrechen'], 'turnier');
     $r->get('/turnier/{id}/klasse/{klasseid}/protokoll', [AuslosungController::class, 'protokoll'], 'turnier');
     $r->post('/turnier/{id}/auslosung/alle', [AuslosungController::class, 'alle'], 'turnier');
     $r->get('/turnier/{id}/plan', [PlanController::class, 'index'], 'turnier');

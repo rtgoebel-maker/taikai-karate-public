@@ -71,6 +71,20 @@ $modusText = ['auto' => t('K.-o.-System mit Kampf um Platz 3'), 'pools' => t('Po
             ]) ?> · <?= te('Seed') ?> <code><?= e($ansicht['auslosung']['seed'] ?? '') ?></code>
             <?= $hatErgebnisse ? ' · ' . te('Ergebnisse vorhanden – Neuauslosung gesperrt') : '' ?>
         </p>
+        <?php if ($hatErgebnisse && in_array($klasse['status'], ['ausgelost', 'laeuft'], true)): ?>
+            <details class="gruppe-abbrechen">
+                <summary><?= te('Gruppe abbrechen …') ?> <span class="hilfe"><?= te('z. B. um Teilnehmer nachzutragen und neu auszulosen') ?></span></summary>
+                <form method="post" action="<?= e(url("turnier/$tid/klasse/$kid/abbrechen")) ?>" class="formular"
+                      data-bestaetigen="<?= te('Gruppe {code} wirklich abbrechen? Alle Ergebnisse dieser Gruppe werden verworfen.', ['code' => $klasse['code']]) ?>" data-bestaetigen-ja="<?= te('Gruppe abbrechen') ?>">
+                    <?= csrf_feld() ?>
+                    <div class="meldung meldung-fehler"><?= te('Alle bisherigen Ergebnisse, der Wettkampfbaum und die Platzierungen dieser Gruppe werden verworfen – auch ein gerade laufender oder unterbrochener Kampf. Die Klasse ist danach wieder offen: Teilnehmer ergänzen und neu auslosen. Die Tatami ist frei für die nächste Gruppe; nach der Neuauslosung wird die Gruppe wieder eingeplant (bei dynamischer Verteilung automatisch, sonst im Tatami-Plan).') ?></div>
+                    <label><?= te('Grund') ?> <span class="hilfe"><?= te('Pflicht – erscheint im Änderungsverlauf') ?></span>
+                        <input name="grund" required maxlength="300" placeholder="<?= te('z. B. Starter fehlte in der Meldung, Gruppe wird mit Nachmeldung neu ausgelost') ?>"></label>
+                    <label class="check"><input type="checkbox" name="bestaetigt" value="1" required> <?= te('Ich verstehe, dass alle Ergebnisse dieser Gruppe verworfen werden.') ?></label>
+                    <div><button class="knopf gefahr" type="submit"><?= te('Gruppe abbrechen') ?></button></div>
+                </form>
+            </details>
+        <?php endif; ?>
         <?php foreach ($ansicht['phasen'] as $phase): ?>
             <h3><?= e(PhasenErzeugung::bezeichnungText($phase['bezeichnung'])) ?>
                 <span class="tag"><?= e(status_text($phase['status'])) ?></span>
