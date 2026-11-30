@@ -128,7 +128,7 @@ final class AuslosungService
     }
 
     /**
-     * Laufende (auch unterbrochene) Gruppe abbrechen: Alle Ergebnisse, Bäume und Platzierungen der Klasse werden verworfen,
+     * Laufende (auch unterbrochene) oder fertige, noch nicht bestätigte Gruppe abbrechen: Alle Ergebnisse, Bäume und Platzierungen der Klasse werden verworfen,
      * die Klasse ist wieder offen – Teilnehmer lassen sich ergänzen, danach neu auslosen. Die Tatami wird frei; bei
      * dynamischer Verteilung bekommt sie sofort die nächste Gruppe. Bestätigte Klassen erst „Bestätigung aufheben“.
      *
@@ -145,7 +145,7 @@ final class AuslosungService
             if ($klasse['status'] === 'bestaetigt') {
                 throw new FachFehler(t('Klasse {code} ist bestätigt – bitte zuerst die Bestätigung aufheben.', ['code' => $klasse['code']]));
             }
-            if (!in_array($klasse['status'], ['ausgelost', 'laeuft'], true)) {
+            if (!in_array($klasse['status'], ['ausgelost', 'laeuft', 'beendet'], true)) {
                 throw new FachFehler(t('Klasse {code} ist nicht ausgelost – es gibt nichts abzubrechen.', ['code' => $klasse['code']]));
             }
             $ergebnisse = (int) $this->db->wert(

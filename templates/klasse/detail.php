@@ -71,7 +71,7 @@ $modusText = ['auto' => t('K.-o.-System mit Kampf um Platz 3'), 'pools' => t('Po
             ]) ?> · <?= te('Seed') ?> <code><?= e($ansicht['auslosung']['seed'] ?? '') ?></code>
             <?= $hatErgebnisse ? ' · ' . te('Ergebnisse vorhanden – Neuauslosung gesperrt') : '' ?>
         </p>
-        <?php if ($hatErgebnisse && in_array($klasse['status'], ['ausgelost', 'laeuft'], true)): ?>
+        <?php if ($hatErgebnisse && in_array($klasse['status'], ['ausgelost', 'laeuft', 'beendet'], true)): ?>
             <details class="gruppe-abbrechen">
                 <summary><?= te('Gruppe abbrechen …') ?> <span class="hilfe"><?= te('z. B. um Teilnehmer nachzutragen und neu auszulosen') ?></span></summary>
                 <form method="post" action="<?= e(url("turnier/$tid/klasse/$kid/abbrechen")) ?>" class="formular"
