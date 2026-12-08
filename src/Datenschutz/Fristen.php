@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Wettkampf\Datenschutz;
 
+use Wettkampf\Domain\TurnierPhase;
 use Wettkampf\Kern\Db\Database;
 use Wettkampf\Meldung\Einladungen;
 use Wettkampf\Kern\Protokoll;
 
 /**
  * Fristen ohne Cronjob, ausgelöst nach einer Anfrage (App), höchstens einmal je Stunde – nur für Turniere, deren
- * Datenschutz-Angaben die Leitung gespeichert hat (Bestandsturniere werden nicht ungefragt verändert):
+ * Datenschutz-Angaben die Leitung gespeichert hat (Bestandsturniere werden nicht ungefragt verändert) und die abgeschlossen sind.
+ * Ein nur dem Datum nach vergangenes Turnier (z. B. versehentlich mit falschem Jahr angelegt, oder abgesagt) bleibt
+ * unberührt – dort pseudonymisiert die Leitung bei Bedarf von Hand (Datenschutz-Seite).
  *
  * - Statusseite X Tage nach dem Turnier abschalten (turnier.oeffentlich = 0), falls eingestellt.
  * - Nach Ablauf der Löschfrist pseudonymisieren – aber nur, wenn der Buchhaltungsexport erstellt wurde oder es nichts zu
@@ -53,7 +56,7 @@ final class Fristen
         $heute = date('Y-m-d', $jetzt ?? time());
         $liveAus = 0;
         $pseudonymisiert = 0;
-        foreach ($this->db->alle('SELECT * FROM turnier WHERE datum < ? ORDER BY id', [$heute]) as $t) {
+        foreach ($this->db->alle('SELECT * FROM turnier WHERE datum < ? AND status = ? ORDER BY id', [$heute, TurnierPhase::ABGESCHLOSSEN]) as $t) {
             $e = DatenschutzEinstellungen::lesen($t);
             if (!$e['eingerichtet']) {
                 continue; // Datenschutz-Angaben nie gespeichert: keine automatischen Fristen

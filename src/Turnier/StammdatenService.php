@@ -8,6 +8,8 @@ use Wettkampf\Domain\FachFehler;
 use Wettkampf\Kern\Http\NichtGefunden;
 use Wettkampf\Domain\TurnierPhase;
 use Wettkampf\Domain\Graduierung;
+use Wettkampf\Domain\Alter;
+use Wettkampf\Domain\Kalender;
 use Wettkampf\Kern\Db\Database;
 use Wettkampf\Kern\Protokoll;
 use Wettkampf\Kern\Uuid;
@@ -34,6 +36,9 @@ final class StammdatenService
     ];
     /** Diese Starter fallen aus: offene und künftige Kämpfe gehen kampflos (Kiken) an die Gegner. */
     public const AUSGEFALLEN = ['gesperrt', 'abgemeldet', 'nicht_erschienen'];
+    /** Plausibles Alter am Turniertag (wie in der Online-Anmeldung) */
+    public const ALTER_MIN = 3;
+    public const ALTER_MAX = 99;
 
     /** @param array<string, mixed> $daten */
     /**
@@ -133,7 +138,7 @@ final class StammdatenService
     public function turnierAktualisieren(int $id, array $daten): void
     {
         $this->db->transaktion(function () use ($id, $daten) {
-            $this->db->update('turnier', $this->turnierFelder($daten), ['id' => $id]);
+            $this->db->update('turnier', $this->turnierFelder($daten, $id), ['id' => $id]);
             $this->tatamisAnpassen($id, (int) $daten['anzahl_tatamis']);
             $this->protokoll->eintragen($id, 'turnier', $id, 'geaendert');
         });
@@ -165,15 +170,36 @@ final class StammdatenService
      * @param array<string, mixed> $daten
      * @return array<string, mixed>
      */
-    private function turnierFelder(array $daten): array
+    private function turnierFelder(array $daten, ?int $turnierId = null): array
     {
         $name = trim(text_wert($daten['name'] ?? ''));
-        $datum = text_wert($daten['datum'] ?? '');
+        $datum = trim(text_wert($daten['datum'] ?? ''));
+        $meldeschluss = trim(text_wert($daten['meldeschluss'] ?? ''));
         if ($name === '') {
             throw new FachFehler(t('Bitte einen Turniernamen angeben.'));
         }
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $datum)) {
+        if (!Kalender::tag($datum)) {
             throw new FachFehler(t('Bitte ein gültiges Turnierdatum angeben.'));
+        }
+        if (!Kalender::imBereich($datum)) {
+            throw new FachFehler(t('Das Turnierdatum muss zwischen {von} und {bis} liegen – bitte das Jahr prüfen.', ['von' => Kalender::JAHR_MIN, 'bis' => Kalender::JAHR_MAX]));
+        }
+        if ($meldeschluss !== '' && !Kalender::imBereich($meldeschluss)) {
+            throw new FachFehler(t('Bitte einen gültigen Meldeschluss angeben.'));
+        }
+        if ($meldeschluss !== '' && $meldeschluss > $datum) {
+            throw new FachFehler(t('Der Meldeschluss ({meldeschluss}) darf nicht nach dem Turniertag ({datum}) liegen.', ['meldeschluss' => datum_de($meldeschluss), 'datum' => datum_de($datum)]));
+        }
+        if ($turnierId !== null) {
+            // Turniertag nicht vor die Geburt eines Teilnehmers legen (Tippfehler im Jahr) – das Alter am Turniertag gäbe es nicht
+            $zuJung = $this->db->spalte(
+                "SELECT a.vorname || ' ' || a.nachname FROM teilnahme t JOIN athlet a ON a.id = t.athlet_id
+                  WHERE t.turnier_id = ? AND a.geburtsdatum IS NOT NULL AND a.geburtsdatum > ? ORDER BY a.geburtsdatum DESC LIMIT 3",
+                [$turnierId, $datum],
+            );
+            if ($zuJung !== []) {
+                throw new FachFehler(t('Der Turniertag {datum} liegt vor dem Geburtsdatum von {namen} – bitte das Datum prüfen.', ['datum' => datum_de($datum), 'namen' => implode(', ', $zuJung)]));
+            }
         }
         return [
             'name' => $name,
@@ -182,9 +208,70 @@ final class StammdatenService
             'halle' => trim(text_wert($daten['halle'] ?? '')) ?: null,
             'anzahl_tatamis' => (int) $daten['anzahl_tatamis'],
             'min_graduierung' => ($daten['min_graduierung'] ?? '') === '' ? null : (int) $daten['min_graduierung'],
-            'meldeschluss' => ($daten['meldeschluss'] ?? '') ?: null,
+            'meldeschluss' => $meldeschluss ?: null,
             'oeffentlich' => empty($daten['oeffentlich']) ? 0 : 1,
         ];
+    }
+
+    /**
+     * Hinweise zu ungewöhnlichen, aber möglichen Terminen nach dem Anlegen bzw. Speichern (gespeichert wird trotzdem).
+     * Nur zu dem, was sich geändert hat – ein vergangenes Turnier lässt sich nachbearbeiten, ohne jedes Mal gewarnt zu werden.
+     *
+     * @param array<string, mixed> $neu gespeicherte Turnierzeile
+     * @param array<string, mixed>|null $alt Stand vor dem Speichern, null beim Anlegen
+     * @return list<string>
+     */
+    public static function terminHinweise(array $neu, ?array $alt, ?string $heute = null): array
+    {
+        $heute ??= date('Y-m-d');
+        $datum = (string) $neu['datum'];
+        $meldeschluss = (string) ($neu['meldeschluss'] ?? '');
+        $datumNeu = $alt === null || (string) $alt['datum'] !== $datum;
+        $schlussNeu = $alt === null || (string) ($alt['meldeschluss'] ?? '') !== $meldeschluss;
+        $hinweise = [];
+        if ($datumNeu && $datum < $heute) {
+            $hinweise[] = t('Das Turnierdatum {datum} liegt in der Vergangenheit. Bitte prüfen – nach dem Turnierdatum richten sich Altersklassen, Online-Anmeldung, Urkunden und die Datenschutz-Fristen.', ['datum' => datum_de($datum)]);
+        }
+        if ($datumNeu && $datum > Kalender::relativ($heute, '+2 years')) {
+            $hinweise[] = t('Das Turnierdatum {datum} liegt mehr als zwei Jahre in der Zukunft – bitte das Jahr prüfen.', ['datum' => datum_de($datum)]);
+        }
+        if ($meldeschluss !== '' && ($datumNeu || $schlussNeu)) {
+            if ($meldeschluss === $datum) {
+                $hinweise[] = t('Meldeschluss am Turniertag: Dojos können bis zum Turnier melden und ändern – für Klasseneinteilung und Auslosung bleibt dann keine Zeit.');
+            } elseif ($meldeschluss < $heute && $datum >= $heute) {
+                $hinweise[] = t('Der Meldeschluss {datum} ist bereits vorbei – die Online-Anmeldung nimmt keine Meldungen an.', ['datum' => datum_de($meldeschluss)]);
+            }
+        }
+        return $hinweise;
+    }
+
+    /**
+     * Hinweis nach einem Phasenwechsel, wenn er nicht zum Datum passt (gesetzt wird die Phase trotzdem).
+     *
+     * @param array<string, mixed> $turnier
+     */
+    public static function phasenHinweis(array $turnier, string $phase, ?string $heute = null): ?string
+    {
+        $heute ??= date('Y-m-d');
+        $datum = (string) $turnier['datum'];
+        $meldeschluss = (string) ($turnier['meldeschluss'] ?? '');
+        if ($phase === TurnierPhase::MELDEPHASE) {
+            if ($datum < $heute) {
+                return t('Das Turnier hat laut Datum bereits stattgefunden ({datum}) – die Online-Anmeldung nimmt deshalb keine Meldungen an. Bitte das Turnierdatum prüfen.', ['datum' => datum_de($datum)]);
+            }
+            if ($meldeschluss !== '' && $meldeschluss < $heute) {
+                return t('Der Meldeschluss {datum} ist vorbei – die Online-Anmeldung nimmt deshalb keine Meldungen an. Den Meldeschluss unter Einstellungen verlängern.', ['datum' => datum_de($meldeschluss)]);
+            }
+        }
+        if ($phase === TurnierPhase::LAEUFT) {
+            if ($datum > $heute) {
+                return t('Das Turnier ist erst am {datum} angesetzt – gestartet ist es trotzdem (z. B. für eine Probe). Stimmt das Datum?', ['datum' => datum_de($datum)]);
+            }
+            if ($datum < $heute) {
+                return t('Das Turnierdatum {datum} liegt in der Vergangenheit – Urkunden, Statusseite und Datenschutz-Fristen richten sich danach. Stimmt das Datum?', ['datum' => datum_de($datum)]);
+            }
+        }
+        return null;
     }
 
     /** Sucht einen Verein nach Name (ohne Groß-/Kleinschreibung) oder legt ihn an. */
@@ -230,8 +317,22 @@ final class StammdatenService
         if ($geburt === null && $alter === null) {
             throw new FachFehler(t('Bitte Geburtsdatum oder Alter angeben ({name}).', ['name' => "$vorname $nachname"]));
         }
-        if ($geburt !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $geburt)) {
+        if ($geburt !== null && !Kalender::tag((string) $geburt)) {
             throw new FachFehler(t('Ungültiges Geburtsdatum ({name}).', ['name' => "$vorname $nachname"]));
+        }
+        // gleiche Grenzen wie die Online-Anmeldung: 3 bis 99 Jahre am Turniertag
+        $turnierDatum = (string) ($this->db->wert('SELECT datum FROM turnier WHERE id = ?', [$turnierId]) ?? '');
+        if ($geburt !== null && $turnierDatum !== '') {
+            if ($geburt > $turnierDatum) {
+                throw new FachFehler(t('Das Geburtsdatum von {name} liegt nach dem Turniertag – bitte prüfen.', ['name' => "$vorname $nachname"]));
+            }
+            $jahre = Alter::amStichtag((string) $geburt, $turnierDatum);
+            if ($jahre < self::ALTER_MIN || $jahre > self::ALTER_MAX) {
+                throw new FachFehler(t('Geburtsdatum prüfen ({name}: am Turniertag {alter} Jahre).', ['name' => "$vorname $nachname", 'alter' => $jahre]));
+            }
+        }
+        if ($geburt === null && ($alter < self::ALTER_MIN || $alter > self::ALTER_MAX)) {
+            throw new FachFehler(t('Bitte ein Alter zwischen {min} und {max} Jahren angeben ({name}).', ['min' => self::ALTER_MIN, 'max' => self::ALTER_MAX, 'name' => "$vorname $nachname"]));
         }
 
         $vereinId = isset($daten['verein_id']) && $daten['verein_id'] !== '' ? (int) $daten['verein_id'] : null;

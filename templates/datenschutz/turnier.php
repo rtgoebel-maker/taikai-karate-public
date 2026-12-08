@@ -17,6 +17,7 @@ $this->layout('layout', ['titel' => t('Datenschutz'), 'turnier' => $turnier]);
 $tid = (int) $turnier['id'];
 $vorbei = (string) $turnier['datum'] < date('Y-m-d');
 $fertig = $e['pseudonymisiert_am'] !== null;
+$abgeschlossen = \Wettkampf\Domain\TurnierPhase::von($turnier) === \Wettkampf\Domain\TurnierPhase::ABGESCHLOSSEN;
 $zeit = static fn(?string $z) => $z === null ? '' : datum_de(date('Y-m-d', (int) strtotime($z))) . date(' H:i', (int) strtotime($z));
 ?>
 <p class="obertitel"><a href="<?= e(url("turnier/$tid/einstellungen")) ?>"><?= te('Einstellungen') ?></a></p>
@@ -27,6 +28,8 @@ $zeit = static fn(?string $z) => $z === null ? '' : datum_de(date('Y-m-d', (int)
     <div class="meldung meldung-erfolg"><?= te('Dieses Turnier wurde am {zeit} pseudonymisiert. Namen, Geburtsdaten und Kontaktdaten sind gelöscht; Klassen, Ergebnisse und Vereine bleiben als Statistik.', ['zeit' => $zeit($e['pseudonymisiert_am'])]) ?></div>
 <?php elseif (!$e['eingerichtet']): ?>
     <div class="meldung meldung-hinweis"><?= te('Noch nicht eingerichtet: Erst nach dem Speichern der Angaben gelten Löschfrist und Abschaltung der Statusseite automatisch.') ?></div>
+<?php elseif ($vorbei && !$abgeschlossen): ?>
+    <div class="meldung meldung-hinweis"><?= te('Das Turnier ist dem Datum nach vorbei, aber nicht abgeschlossen. Löschfrist und Abschaltung der Statusseite greifen automatisch erst, wenn es abgeschlossen ist – so verschwinden keine Daten, nur weil das Datum versehentlich in der Vergangenheit liegt. Wurde das Turnier abgesagt, bitte unten von Hand pseudonymisieren.') ?></div>
 <?php elseif ($vorbei && date('Y-m-d') >= $loeschenAb && !$exportErledigt): ?>
     <div class="meldung meldung-fehler"><?= te('Die Löschfrist ist abgelaufen. Bitte jetzt den Buchhaltungsexport erstellen und archivieren – danach wird automatisch pseudonymisiert.') ?></div>
 <?php endif; ?>
@@ -122,7 +125,8 @@ $zeit = static fn(?string $z) => $z === null ? '' : datum_de(date('Y-m-d', (int)
                     . (!$e['eingerichtet'] ? ' (' . t('nach dem Speichern') . ')' : '')]) ?></li>
                 <li><?= te('Pseudonymisierung: {stand}', ['stand' => $fertig ? t('erledigt am {zeit}', ['zeit' => $zeit($e['pseudonymisiert_am'])])
                     : ($e['eingerichtet'] ? t('ab {datum} automatisch', ['datum' => datum_de($loeschenAb)]) : t('ab {datum} (nach dem Speichern automatisch)', ['datum' => datum_de($loeschenAb)]))]) ?>
-                    <?= !$fertig && !$exportErledigt ? '– ' . te('sobald der Buchhaltungsexport erstellt ist') : '' ?></li>
+                    <?= !$fertig && !$exportErledigt ? '– ' . te('sobald der Buchhaltungsexport erstellt ist') : '' ?>
+                    <?= !$fertig && !$abgeschlossen ? '– ' . te('und das Turnier abgeschlossen ist') : '' ?></li>
             </ul>
             <p class="hilfe"><?= te('Danach heißen die Starter „Starter 1, 2, …“; gelöscht werden Geburtsdaten, Ausweisnummern, Kontaktdaten und Inhalte der Anmeldungen, E-Mails, Nachrichten, Korrekturanträge, Gerätenamen und die Personenangaben im Änderungsverlauf. Erhalten bleiben Klassen, Anzahl der Starter, Begegnungen, Ergebnisse, Geschlecht, Graduierung und Vereine. Automatische Sicherungen dieser Installation werden dabei ersetzt; selbst heruntergeladene Sicherungen bitte ebenfalls löschen.') ?></p>
             <?php if (!$fertig && $vorbei): ?>

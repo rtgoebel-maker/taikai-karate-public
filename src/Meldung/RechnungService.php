@@ -101,7 +101,7 @@ final class RechnungService
     {
         $turnier = $this->db->eine('SELECT einstellungen, datum FROM turnier WHERE id = ?', [$turnierId]) ?? throw new FachFehler(t('Turnier nicht gefunden.'));
         $datum = trim(text_wert($daten['datum'] ?? ''));
-        if ($datum !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $datum) || strtotime($datum) === false)) {
+        if ($datum !== '' && !\Wettkampf\Domain\Kalender::imBereich($datum)) {
             throw new FachFehler(t('Ungültiges Rechnungsdatum.'));
         }
         $ziel = (int) ($daten['zahlungsziel'] ?? 14);

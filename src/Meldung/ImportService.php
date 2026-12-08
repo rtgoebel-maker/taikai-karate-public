@@ -105,6 +105,11 @@ final class ImportService
             if ($geburt === null && $alter === null) {
                 $fehler[] = t('Geburtsdatum oder Alter fehlt');
             }
+            // dieselben Grenzen wie bei der Erfassung von Hand (StammdatenService::ALTER_MIN/MAX)
+            $jahre = $geburt !== null ? Alter::amStichtag($geburt, $datum) : $alter;
+            if ($jahre !== null && ($jahre < StammdatenService::ALTER_MIN || $jahre > StammdatenService::ALTER_MAX)) {
+                $fehler[] = t('Alter am Turniertag {alter} – bitte Geburtsdatum bzw. Alter prüfen', ['alter' => $jahre]);
+            }
             if ($wert('nachname') === '' || $wert('vorname') === '') {
                 $fehler[] = t('Name unvollständig');
             }

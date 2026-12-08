@@ -46,6 +46,12 @@ abstract class Controller
         Session::flash('erfolg', $text);
     }
 
+    /** Gelber Hinweis: gespeichert bzw. ausgeführt, aber bitte prüfen. */
+    protected function hinweis(string $text): void
+    {
+        Session::flash('hinweis', $text);
+    }
+
     /** @return array<string, mixed> */
     protected function turnier(int $id): array
     {

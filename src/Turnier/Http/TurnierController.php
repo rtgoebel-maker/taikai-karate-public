@@ -32,11 +32,14 @@ final class TurnierController extends Controller
     {
         $id = (new StammdatenService($this->db))->turnierAnlegen($request->post);
         $this->demoLeitetSelbst($id);
+        $hinweise = StammdatenService::terminHinweise($this->turnier($id), null);
         if ($request->post('assistent_starten') !== null) {
             $this->erfolg(t('Turnier angelegt. Der Assistent führt jetzt durch die wichtigsten Einstellungen – jeder Schritt lässt sich überspringen und später ändern.'));
+            array_map($this->hinweis(...), $hinweise);
             return $this->weiter("turnier/$id/assistent/klassen");
         }
         $this->erfolg(t('Turnier angelegt. Als Nächstes: Klassen aus einer Vorlage laden und Teilnehmer erfassen.'));
+        array_map($this->hinweis(...), $hinweise);
         return $this->weiter("turnier/$id");
     }
 
@@ -121,6 +124,10 @@ final class TurnierController extends Controller
         $phasen->setzen($id, $ziel, $request->post('trotzdem') !== null);
         $this->erfolg(t('Turnierphase: {phase}.', ['phase' => TurnierPhase::text($ziel)])
             . ($vorbereitet ? ' ' . t('{ausgelost} Klassen ausgelost, {verteilt} Gruppen auf die Tatamis verteilt.', ['ausgelost' => $vorbereitet['ausgelost'], 'verteilt' => $vorbereitet['verteilt']]) : ''));
+        $hinweis = StammdatenService::phasenHinweis($this->turnier($id), $ziel);
+        if ($hinweis !== null) {
+            $this->hinweis($hinweis);
+        }
         return $this->weiterNach($request, "turnier/$id");
     }
 
@@ -133,9 +140,10 @@ final class TurnierController extends Controller
 
     public function speichern(Request $request, int $id): Response
     {
-        $this->turnier($id);
+        $alt = $this->turnier($id);
         (new StammdatenService($this->db))->turnierAktualisieren($id, $request->post);
         $this->erfolg(t('Einstellungen gespeichert.'));
+        array_map($this->hinweis(...), StammdatenService::terminHinweise($this->turnier($id), $alt));
         return $this->weiterNach($request, "turnier/$id/einstellungen");
     }
 

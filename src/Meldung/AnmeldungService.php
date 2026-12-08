@@ -269,6 +269,8 @@ final class AnmeldungService
             $datum = \DateTimeImmutable::createFromFormat('!Y-m-d', $t['geburtsdatum']);
             if ($datum === false || $datum->format('Y-m-d') !== $t['geburtsdatum']) {
                 $fehler[] = t('{wer}: gültiges Geburtsdatum angeben.', ['wer' => $wer]);
+            } elseif ($t['geburtsdatum'] > (string) $turnier['datum']) {
+                $fehler[] = t('{wer}: Das Geburtsdatum liegt nach dem Turniertag – bitte prüfen.', ['wer' => $wer]);
             } else {
                 $alter = Alter::amStichtag($t['geburtsdatum'], (string) $turnier['datum']);
                 if ($alter < 3 || $alter > 99) {
@@ -592,7 +594,8 @@ final class AnmeldungService
             throw new FachFehler(t('Bitte den erhaltenen Betrag eingeben.'));
         }
         $datum = trim($datum) === '' ? date('Y-m-d') : trim($datum);
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $datum) || strtotime($datum) === false || $datum > date('Y-m-d', strtotime('+1 day'))) {
+        // echter Kalendertag, nicht in der Zukunft (ein Tag Spielraum für Zeitzonen)
+        if (!\Wettkampf\Domain\Kalender::imBereich($datum) || $datum > date('Y-m-d', (int) strtotime('+1 day'))) {
             throw new FachFehler(t('Ungültiges Zahlungsdatum.'));
         }
         $this->db->update('anmeldung', [
