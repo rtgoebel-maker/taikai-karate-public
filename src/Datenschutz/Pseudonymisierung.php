@@ -14,8 +14,8 @@ use Wettkampf\Kern\Uuid;
  *
  * Erhalten bleiben Klassen, Starts, Begegnungen, Auftritte, Wertungen, Platzierungen, Vereine, Geschlecht, Graduierung
  * und Alter – also die Statistik. Namen werden durch „Starter N“ ersetzt; Geburtsdaten, Ausweisnummern, Kontaktdaten und
- * Inhalte der Anmeldungen, Mails, Nachrichten, Korrekturanträge, Gerätenamen und alle Personenangaben im
- * Änderungsverlauf werden gelöscht.
+ * Inhalte der Anmeldungen, Mails, Nachrichten, Korrekturanträge, Gerätenamen, Kontaktdaten der Kampfrichter und alle
+ * Personenangaben im Änderungsverlauf werden gelöscht; Kampfrichter heißen danach „Kampfrichter N“.
  *
  * Teilnehmer (Tabelle athlet) gelten über Turniere hinweg: Wer noch in einem anderen, nicht pseudonymisierten Turnier
  * steht, bekommt für dieses Turnier einen eigenen pseudonymen Datensatz – das andere Turnier bleibt unverändert.
@@ -101,6 +101,15 @@ final class Pseudonymisierung
             $this->db->query('UPDATE klasse SET tisch_abschluss_von = NULL WHERE turnier_id = ?', [$turnierId]);
             $this->db->query('UPDATE sync_uebergabe SET erstellt_von = ? WHERE turnier_id = ?', [self::ENTFERNT, $turnierId]);
             $this->db->query('UPDATE turnier_rolle SET erstellt_von = NULL WHERE turnier_id = ?', [$turnierId]);
+            // Kampfgericht: Funktion, Tatami, Beträge und Quittungsnummern bleiben (Statistik, Abgleich mit dem Buchhaltungsexport)
+            $nrKr = 0;
+            foreach (array_map('intval', $this->db->spalte('SELECT id FROM kampfrichter WHERE turnier_id = ? ORDER BY id', [$turnierId])) as $kid) {
+                $nrKr++;
+                $this->db->update('kampfrichter', [
+                    'vorname' => 'Kampfrichter', 'nachname' => (string) $nrKr, 'lizenz' => '', 'email' => null, 'telefon' => null,
+                    'anschrift' => null, 'bemerkung' => null, 'ausgezahlt_von' => null,
+                ], ['id' => $kid]);
+            }
             $this->db->query('UPDATE audit_log SET benutzer = NULL, daten = NULL WHERE turnier_id = ?', [$turnierId]);
 
             $ergebnis = ['starter' => $nr - count($behalten), 'behalten' => count($behalten), 'anmeldungen' => $anmeldungen, 'mails' => $mails];

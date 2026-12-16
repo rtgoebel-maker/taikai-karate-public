@@ -10,7 +10,7 @@
  * @var string|null $liveAusAb
  * @var bool $exportErledigt
  * @var bool $pdf
- * @var array{anmeldungen: int, belege: int, dojos: int, dojoRechnungen: int|null, mails: int, pdf: bool} $exportInhalt was der Export enthält
+ * @var array{anmeldungen: int, belege: int, dojos: int, dojoRechnungen: int|null, mails: int, pdf: bool, kampfrichter: int} $exportInhalt was der Export enthält
  * @var list<array{id: int, name: string, datum: string}> $vorlagen Turniere mit gespeicherten Angaben zum Übernehmen
  */
 $this->layout('layout', ['titel' => t('Datenschutz'), 'turnier' => $turnier]);
@@ -101,7 +101,7 @@ $zeit = static fn(?string $z) => $z === null ? '' : datum_de(date('Y-m-d', (int)
             <p class="klein"><strong><?= te('Enthält:') ?></strong>
                 <?= te('{n} Belege zu Online-Anmeldungen', ['n' => $pdf ? $exportInhalt['belege'] : 0]) ?> ·
                 <?= te('{n} Rechnungen je Dojo', ['n' => $pdf ? (int) $exportInhalt['dojoRechnungen'] : 0]) ?> ·
-                <?= te('{n} E-Mails', ['n' => $exportInhalt['mails']]) ?></p>
+                <?= te('{n} E-Mails', ['n' => $exportInhalt['mails']]) ?><?= $exportInhalt['kampfrichter'] > 0 ? ' · ' . te('{n} Quittungen Kampfgericht', ['n' => $exportInhalt['kampfrichter']]) : '' ?></p>
             <?php if ($exportInhalt['dojoRechnungen'] === null && $exportInhalt['dojos'] > 0): ?>
                 <div class="meldung meldung-hinweis"><?= th('Die <strong>Rechnungen je Dojo ({n})</strong> fehlen im Export, solange unter <a href="{url}">Rechnungen</a> kein Absender eingetragen ist.', ['n' => $exportInhalt['dojos'], 'url' => url("turnier/$tid/rechnungen")]) ?></div>
             <?php endif; ?>

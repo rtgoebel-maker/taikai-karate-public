@@ -36,8 +36,12 @@ final class Protokoll
         $this->db->query('DELETE FROM audit_log WHERE turnier_id = ?', [$turnierId]);
     }
 
-    /** @param array<array-key, mixed>|null $daten */
-    public function eintragen(?int $turnierId, string $entitaet, ?int $entitaetId, string $aktion, ?array $daten = null): void
+    /**
+     * @param array<array-key, mixed>|null $daten
+     * @param bool $revision Revision des Turniers erhöhen (Tablets, Statusseite und Hallen-Laptop sehen eine Änderung); nicht bei
+     *                       Daten, die nur online gepflegt werden und keine Anzeige betreffen (Kampfgericht)
+     */
+    public function eintragen(?int $turnierId, string $entitaet, ?int $entitaetId, string $aktion, ?array $daten = null, bool $revision = true): void
     {
         $this->db->insert('audit_log', [
             'zeit' => date('Y-m-d H:i:s'),
@@ -49,7 +53,9 @@ final class Protokoll
             'daten' => $daten === null ? null : json_encode($daten, JSON_UNESCAPED_UNICODE),
         ]);
         if ($turnierId !== null) {
-            $this->revisionErhoehen($turnierId);
+            if ($revision) {
+                $this->revisionErhoehen($turnierId);
+            }
         } else {
             $this->aufraeumen(); // globale Einträge sind selten – dabei gleich alte entfernen
         }

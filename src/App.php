@@ -17,6 +17,7 @@ use Wettkampf\Durchfuehrung\AusrufService;
 use Wettkampf\Durchfuehrung\GeraeteKopplung;
 use Wettkampf\Identitaet\AuthenticatorApp;
 use Wettkampf\Identitaet\Konten;
+use Wettkampf\Kampfgericht\KampfgerichtService;
 use Wettkampf\Kommunikation\FeedbackService;
 use Wettkampf\Turnier\SystemEinstellungen;
 use Wettkampf\Turnier\TurnierPhaseService;
@@ -58,7 +59,7 @@ final class App
      * Fachliche Module (src/<Modul>/, je mit routen.php). Die Reihenfolge der Routen ist für
      * Slim unerheblich, solange sich Muster nicht überdecken – geprüft in AppTest.
      */
-    public const MODULE = ['Identitaet', 'Oeffentlich', 'Meldung', 'Durchfuehrung', 'Kommunikation', 'Turnier', 'Ausgaben', 'Betrieb', 'Sync', 'Datenschutz'];
+    public const MODULE = ['Identitaet', 'Oeffentlich', 'Meldung', 'Durchfuehrung', 'Kommunikation', 'Turnier', 'Ausgaben', 'Betrieb', 'Sync', 'Datenschutz', 'Kampfgericht'];
 
     public readonly Router $router;
     public readonly View $view;
@@ -216,7 +217,7 @@ final class App
                 unset($_SESSION['benutzer']);
                 Session::flash('hinweis', 'Das Konto wurde deaktiviert oder gelöscht – bitte neu anmelden.');
             } else {
-                Session::rechteAktualisieren($rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo']);
+                Session::rechteAktualisieren($rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo'], $rechte['kampfgericht']);
             }
         }
         $tisch = Session::tisch();
@@ -278,7 +279,7 @@ final class App
      * Kopfzeile der Leitungsseiten eines Turniers: Rückmeldungen „nicht erschienen“ aus dem
      * Ausruf und Hinweis „alle Kata gelaufen – Pause möglich“.
      *
-     * @return array{nichtErschienenAnzahl: int, kataBeendet: array<mixed>|null, syncStand: array<string, mixed>|null}
+     * @return array{nichtErschienenAnzahl: int, kataBeendet: array<mixed>|null, syncStand: array<string, mixed>|null, kampfgerichtAktiv: bool}
      */
     public function turnierKopf(int $turnierId): array
     {
@@ -286,6 +287,7 @@ final class App
             'syncStand' => (new SendeService($this->db, $this->instanz()))->stand($turnierId), // Hallen-Laptop: Übertragung an Online
             'nichtErschienenAnzahl' => (new AusrufService($this->db))->anzahlNichtErschienen($turnierId),
             'kataBeendet' => (new TurnierPhaseService($this->db))->kataBeendet($turnierId),
+            'kampfgerichtAktiv' => (new KampfgerichtService($this->db))->einstellungen($turnierId)['aktiv'], // Menüpunkt „Kampfgericht“
         ];
     }
 

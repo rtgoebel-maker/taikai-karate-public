@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Wettkampf\Datenschutz;
 
 use Wettkampf\Domain\FachFehler;
+use Wettkampf\Kampfgericht\KampfgerichtService;
 use Wettkampf\Kern\Db\Database;
 use Wettkampf\Kern\Http\View;
 use Wettkampf\Kern\Protokoll;
@@ -34,7 +35,7 @@ final class Buchhaltungsexport
      * Was der Export enthalten wird (Anzeige vor dem Download): Belege zu Online-Anmeldungen, Rechnungen je Dojo
      * (null = fehlen, weil unter Rechnungen kein Absender eingetragen ist), versendete E-Mails.
      *
-     * @return array{anmeldungen: int, belege: int, dojos: int, dojoRechnungen: int|null, mails: int, pdf: bool}
+     * @return array{anmeldungen: int, belege: int, dojos: int, dojoRechnungen: int|null, mails: int, pdf: bool, kampfrichter: int}
      */
     public function inhalt(int $turnierId): array
     {
@@ -48,6 +49,7 @@ final class Buchhaltungsexport
             'dojoRechnungen' => $rechnungen->einstellungen($turnier)['absender'] !== '' ? $dojos : null,
             'mails' => (int) $this->db->wert('SELECT COUNT(*) FROM mail_ausgang WHERE turnier_id = ? AND gesendet_am IS NOT NULL', [$turnierId]),
             'pdf' => PdfBeleg::verfuegbar(),
+            'kampfrichter' => (int) $this->db->wert('SELECT COUNT(*) FROM kampfrichter WHERE turnier_id = ? AND quittung_nr IS NOT NULL', [$turnierId]),
         ];
     }
 
@@ -108,6 +110,20 @@ final class Buchhaltungsexport
             $dateien[$q ? 'quittungen-je-dojo.csv' : 'rechnungen-je-dojo.csv'] = self::csv($zeilen);
         }
 
+        // Aufwandsentschädigungen des Kampfgerichts (Quittungen; die unterschriebenen Originale liegen auf Papier vor)
+        $kampfgericht = new KampfgerichtService($this->db);
+        $kr = array_values(array_filter($kampfgericht->personen($turnierId), static fn(array $k) => $k['quittung_nr'] !== null));
+        if ($kr !== []) {
+            $zeilen = [[t('Quittungs-Nr.'), t('Vorname'), t('Nachname'), t('Anschrift'), t('Verein'), t('Funktion'), t('Tatami'), t('Entschädigung (EUR)'),
+                t('Fahrtkosten (EUR)'), t('Summe (EUR)'), t('Ausgezahlt am'), t('Ausgezahlt durch')]];
+            foreach ($kr as $k) {
+                $zeilen[] = [$k['quittung_nr'], $k['vorname'], $k['nachname'], $k['anschrift'], $k['verein'], t(KampfgerichtService::FUNKTIONEN[$k['funktion']] ?? 'Kampfrichter'),
+                    $k['tatami'], self::betrag((int) $k['entschaedigung_cent']), self::betrag((int) $k['fahrtkosten_cent']), self::betrag((int) $k['summe_cent']),
+                    $k['ausgezahlt_am'], $k['ausgezahlt_von']];
+            }
+            $dateien['kampfgericht-auszahlungen.csv'] = self::csv($zeilen);
+        }
+
         // Versendete E-Mails (Geschäftsbriefe) mit Anhängen
         foreach ($this->db->alle('SELECT * FROM mail_ausgang WHERE turnier_id = ? AND gesendet_am IS NOT NULL ORDER BY id', [$turnierId]) as $m) {
             $basis = 'mails/' . substr(str_replace([' ', ':', '-'], '', (string) $m['gesendet_am']), 0, 14) . '-' . (int) $m['id'] . '-' . self::dateiname((string) $m['anlass']);
@@ -160,7 +176,7 @@ final class Buchhaltungsexport
 
     /**
      * @param array<string, mixed> $turnier
-     * @param array{anmeldungen: int, belege: int, dojos: int, dojoRechnungen: int|null, mails: int, pdf: bool} $inhalt
+     * @param array{anmeldungen: int, belege: int, dojos: int, dojoRechnungen: int|null, mails: int, pdf: bool, kampfrichter: int} $inhalt
      */
     private function liesmich(array $turnier, string $jetzt, int $anmeldungen, array $inhalt): string
     {
@@ -182,6 +198,7 @@ final class Buchhaltungsexport
             t('- belege/: Rechnung bzw. Zahlungsbeleg je Anmeldung als PDF (Posten, ohne Starterliste); ggf. Rechnungen je Dojo (rechnungen-je-dojo.csv)'),
             t('- mails/: versendete E-Mails des Turniers (Anmeldebestätigungen, Zahlungsaufforderungen) mit Anhängen'),
             t('- verlauf-zahlungen.csv: Änderungsverlauf der Anmeldungen (eingereicht, geändert, Zahlung erfasst, freigegeben …)'),
+            ...($inhalt['kampfrichter'] > 0 ? [t('- kampfgericht-auszahlungen.csv: {n} Quittungen über Aufwandsentschädigungen des Kampfgerichts (Originale mit Unterschrift auf Papier aufbewahren)', ['n' => $inhalt['kampfrichter']])] : []),
             t('- pruefsummen.sha256: SHA-256 je Datei (prüfen z. B. mit: sha256sum -c pruefsummen.sha256)'),
             '',
             t('Aufbewahrung'),

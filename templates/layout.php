@@ -15,7 +15,8 @@ use Wettkampf\Sync\Fuehrung;
 $turnier ??= null;
 $aktiv ??= '';
 $benutzer = Session::benutzer();
-$menue = $turnier ? [
+$leitet = $turnier && Session::leitet((int) $turnier['id']);
+$menue = $leitet ? [
     'uebersicht' => [t('Übersicht'), "turnier/{$turnier['id']}"],
     'anmeldungen' => [t('Anmeldungen'), "turnier/{$turnier['id']}/anmeldungen"],
     'teilnehmer' => [t('Teilnehmer'), "turnier/{$turnier['id']}/teilnehmer"],
@@ -27,6 +28,14 @@ $menue = $turnier ? [
     'einstellungen' => [t('Einstellungen'), "turnier/{$turnier['id']}/einstellungen"],
     'verlauf' => [t('Verlauf'), "turnier/{$turnier['id']}/verlauf"],
 ] : [];
+if ($leitet && (!empty($kampfgerichtAktiv) || $aktiv === 'kampfgericht')) {
+    // optionaler Bereich: erst sichtbar, wenn das Kampfgericht eingerichtet ist
+    $menue = array_slice($menue, 0, 8, true) + ['kampfgericht' => [t('Kampfgericht'), "turnier/{$turnier['id']}/kampfgericht"]] + $menue;
+} elseif ($turnier && Session::hauptkampfrichter((int) $turnier['id'])) {
+    // Hauptkampfrichter: nur das Kampfgericht, nichts sonst vom Turnier
+    $menue = ['kampfgericht' => [t('Kampfgericht'), "turnier/{$turnier['id']}/kampfgericht"]];
+}
+$startseite = Session::istLeitung() ? '/' : (Session::coachVerein() !== null ? 'coach' : (Session::kampfgerichtTurniere() !== [] ? 'kampfgericht' : '/'));
 ?><!doctype html>
 <html lang="<?= e(sprache()) ?>">
 <head>
@@ -44,11 +53,15 @@ $menue = $turnier ? [
 </head>
 <body data-csrf="<?= e(Session::csrfToken()) ?>">
 <header class="kopf">
-    <a class="marke" href="<?= e(url(Session::istLeitung() || Session::coachVerein() === null ? '/' : 'coach')) ?>"><img src="<?= e(asset('logo/taikai-zeichen-dunkel.svg')) ?>" alt="" width="30" height="30">Taikai</a>
+    <a class="marke" href="<?= e(url($startseite)) ?>"><img src="<?= e(asset('logo/taikai-zeichen-dunkel.svg')) ?>" alt="" width="30" height="30">Taikai</a>
     <?php if ($turnier): ?>
         <span class="kopf-turnier"><?= e($turnier['name']) ?> · <?= e(datum_de($turnier['datum'])) ?></span>
         <?php $kopfPhase = \Wettkampf\Domain\TurnierPhase::von($turnier); ?>
-        <a class="phase-marke phase-<?= e($kopfPhase) ?>" href="<?= e(url("turnier/{$turnier['id']}")) ?>" title="<?= te('Turnierphase – in der Übersicht umschalten') ?>"><?= e(\Wettkampf\Domain\TurnierPhase::text($kopfPhase)) ?></a>
+        <?php if ($leitet): ?>
+            <a class="phase-marke phase-<?= e($kopfPhase) ?>" href="<?= e(url("turnier/{$turnier['id']}")) ?>" title="<?= te('Turnierphase – in der Übersicht umschalten') ?>"><?= e(\Wettkampf\Domain\TurnierPhase::text($kopfPhase)) ?></a>
+        <?php else: ?>
+            <span class="phase-marke phase-<?= e($kopfPhase) ?>"><?= e(\Wettkampf\Domain\TurnierPhase::text($kopfPhase)) ?></span>
+        <?php endif; ?>
         <?php if (($nichtErschienenAnzahl ?? 0) > 0): ?>
             <a class="phase-marke warn-marke" href="<?= e(url("turnier/{$turnier['id']}")) ?>#nicht-erschienen" title="<?= te('Rückmeldungen der Ausrufer – Entscheidung in der Übersicht') ?>">⚠ <?= te('{n} nicht erschienen', ['n' => (int) $nichtErschienenAnzahl]) ?></a>
         <?php endif; ?>
@@ -74,6 +87,9 @@ $menue = $turnier ? [
             <?php if (($feedbackAktiv ?? false) || ($feedbackNeu ?? 0) > 0): ?>
                 <a href="<?= e(url('feedback')) ?>"<?= $aktiv === 'feedback' ? ' class="aktiv"' : '' ?>><?= te('Feedback') ?><?= ($feedbackNeu ?? 0) > 0 ? ' <span class="zaehler">' . (int) $feedbackNeu . '</span>' : '' ?></a>
             <?php endif; ?>
+        <?php endif; ?>
+        <?php if (!Session::istLeitung() && Session::kampfgerichtTurniere() !== []): ?>
+            <a href="<?= e(url('kampfgericht')) ?>"<?= $aktiv === 'kampfgericht' && !$turnier ? ' class="aktiv"' : '' ?>><?= te('Kampfgericht') ?></a>
         <?php endif; ?>
         <?php if (Session::coachVerein() !== null): ?>
             <a href="<?= e(url('coach')) ?>"<?= $aktiv === 'coach' ? ' class="aktiv"' : '' ?>><?= te('Meine Meldungen') ?></a>

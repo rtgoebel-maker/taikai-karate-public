@@ -122,9 +122,22 @@ final class Auskunft
                 'gemeldete_starter' => count((array) ($d['teilnehmer'] ?? [])), 'datenschutz_bestaetigt' => $d['datenschutz'] ?? null,
             ];
         }
+        $kampfrichter = [];
+        foreach ($this->db->alle(
+            'SELECT k.*, t.name AS turnier, t.datum, ta.bezeichnung AS tatami FROM kampfrichter k JOIN turnier t ON t.id = k.turnier_id
+               LEFT JOIN tatami ta ON ta.id = k.tatami_id WHERE LOWER(k.email) = ? ORDER BY t.datum, k.id',
+            [$email],
+        ) as $k) {
+            $turniere[(int) $k['turnier_id']] = true;
+            $kampfrichter[] = [
+                'turnier' => $k['turnier'], 'datum' => $k['datum'], 'name' => trim($k['vorname'] . ' ' . $k['nachname']), 'verein' => $k['verein'],
+                'lizenz' => $k['lizenz'], 'telefon' => $k['telefon'], 'anschrift' => $k['anschrift'], 'bemerkung' => $k['bemerkung'],
+                'funktion' => $k['funktion'], 'tatami' => $k['tatami'], 'quittung_nr' => $k['quittung_nr'], 'ausgezahlt_am' => $k['ausgezahlt_am'],
+            ];
+        }
         $mails = $this->db->alle('SELECT betreff, anlass, erstellt_am, gesendet_am FROM mail_ausgang WHERE LOWER(empfaenger) = ? ORDER BY id', [$email]);
         $einladung = $this->db->eine('SELECT email, name, dojo, herkunft, eingewilligt_am, fassung, zuletzt_eingeladen_am FROM einladung WHERE email = ?', [$email]);
-        return ['erstellt_am' => date('Y-m-d H:i:s'), 'email' => $email, 'konten' => $konten, 'anmeldungen' => $anmeldungen, 'mails' => $mails, 'einladung' => $einladung,
+        return ['erstellt_am' => date('Y-m-d H:i:s'), 'email' => $email, 'konten' => $konten, 'anmeldungen' => $anmeldungen, 'kampfrichter' => $kampfrichter, 'mails' => $mails, 'einladung' => $einladung,
             'turniere' => $this->turnierHinweise(array_keys($turniere))];
     }
 

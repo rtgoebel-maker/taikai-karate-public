@@ -19,6 +19,8 @@ final class Konten
     /** Mindestlänge neuer Passwörter (OWASP A07; bestehende kürzere Passwörter gelten weiter). */
     public const MIN_PASSWORT = 12;
     public const ROLLE_LEITUNG = 'leitung';
+    /** Hauptkampfrichter eines Turniers: sieht und pflegt nur das Kampfgericht (Kampfrichter je Tatami), sonst nichts vom Turnier. */
+    public const ROLLE_HKR = 'hauptkampfrichter';
     /** Demo-Nutzer (benutzer.rolle): wie Turnierleitung für alle Demo-Turniere und eigene Turniere, keine Konten, keine sensiblen Bereiche. */
     public const ROLLE_DEMO = 'demo';
 
@@ -30,8 +32,8 @@ final class Konten
     /**
      * Rechte eines aktiven Kontos.
      *
-     * @return array{name: string, admin: bool, demo: bool, turniere: list<int>, verein: int|null}|null null = Konto fehlt, ist deaktiviert
-     *         oder die E-Mail-Adresse ist noch nicht bestätigt; verein = Dojo (Coach)
+     * @return array{name: string, admin: bool, demo: bool, turniere: list<int>, verein: int|null, kampfgericht: list<int>}|null null = Konto
+     *         fehlt, ist deaktiviert oder die E-Mail-Adresse ist noch nicht bestätigt; verein = Dojo (Coach); kampfgericht = Turniere als Hauptkampfrichter
      */
     public function rechte(int $id): ?array
     {
@@ -74,6 +76,10 @@ final class Konten
             'demo' => $demo,
             'turniere' => $turniere,
             'verein' => $konto['verein_id'] === null ? null : (int) $konto['verein_id'],
+            'kampfgericht' => array_map('intval', $this->db->spalte(
+                'SELECT turnier_id FROM turnier_rolle WHERE benutzer_id = ? AND rolle = ? ORDER BY turnier_id',
+                [$id, self::ROLLE_HKR],
+            )),
         ];
     }
 
@@ -258,6 +264,40 @@ final class Konten
                FROM turnier_rolle r JOIN benutzer b ON b.id = r.benutzer_id
               WHERE r.turnier_id = ? AND r.rolle = ? ORDER BY b.nachname, b.vorname',
             [$turnierId, self::ROLLE_LEITUNG],
+        );
+    }
+
+    /** Konto zum Hauptkampfrichter eines Turniers ernennen (es kann mehrere geben, z. B. Stellvertretung). */
+    public function hauptkampfrichterHinzufuegen(int $turnierId, int $benutzerId, string $von): void
+    {
+        $this->konto($benutzerId);
+        if ($this->db->wert('SELECT id FROM turnier_rolle WHERE turnier_id = ? AND benutzer_id = ? AND rolle = ?', [$turnierId, $benutzerId, self::ROLLE_HKR]) !== null) {
+            throw new FachFehler(t('Dieses Konto ist schon Hauptkampfrichter dieses Turniers.'));
+        }
+        $this->db->insert('turnier_rolle', [
+            'turnier_id' => $turnierId, 'benutzer_id' => $benutzerId, 'rolle' => self::ROLLE_HKR,
+            'erstellt_am' => date('Y-m-d H:i:s'), 'erstellt_von' => mb_substr($von, 0, 100),
+        ]);
+        (new Protokoll($this->db))->eintragen($turnierId, 'benutzer', $benutzerId, 'hauptkampfrichter_ernannt', null, false);
+    }
+
+    public function hauptkampfrichterEntfernen(int $turnierId, int $benutzerId): void
+    {
+        $anzahl = $this->db->delete('turnier_rolle', ['turnier_id' => $turnierId, 'benutzer_id' => $benutzerId, 'rolle' => self::ROLLE_HKR]);
+        if ($anzahl === 0) {
+            throw new FachFehler(t('Dieses Konto gehört nicht zu den Hauptkampfrichtern dieses Turniers.'));
+        }
+        (new Protokoll($this->db))->eintragen($turnierId, 'benutzer', $benutzerId, 'hauptkampfrichter_entzogen', null, false);
+    }
+
+    /** @return list<array<string, mixed>> Hauptkampfrichter eines Turniers */
+    public function hauptkampfrichter(int $turnierId): array
+    {
+        return $this->db->alle(
+            'SELECT b.id, b.email, b.vorname, b.nachname, b.name, b.telefon, b.aktiv, r.erstellt_am, r.erstellt_von
+               FROM turnier_rolle r JOIN benutzer b ON b.id = r.benutzer_id
+              WHERE r.turnier_id = ? AND r.rolle = ? ORDER BY b.nachname, b.vorname',
+            [$turnierId, self::ROLLE_HKR],
         );
     }
 

@@ -99,6 +99,10 @@ final class Fristen
         if (is_array($rechnung) && trim((string) ($rechnung['absender'] ?? '')) !== '') {
             return false;
         }
+        // Auszahlungen an Kampfrichter (Quittungen)
+        if ((int) $this->db->wert('SELECT COUNT(*) FROM kampfrichter WHERE turnier_id = ? AND quittung_nr IS NOT NULL', [$turnier['id']]) > 0) {
+            return false;
+        }
         return (int) $this->db->wert(
             "SELECT COUNT(*) FROM anmeldung WHERE turnier_id = ? AND status <> 'abgelehnt' AND (aufforderung_cent > 0 OR bezahlt_cent > 0)",
             [$turnier['id']],

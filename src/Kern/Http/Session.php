@@ -66,7 +66,7 @@ final class Session
         return $abgelaufen;
     }
 
-    /** @return array{id: int, name: string, admin: bool, turniere: list<int>, verein?: int|null, demo?: bool}|null */
+    /** @return array{id: int, name: string, admin: bool, turniere: list<int>, verein?: int|null, demo?: bool, kampfgericht?: list<int>}|null */
     public static function benutzer(): ?array
     {
         $b = $_SESSION['benutzer'] ?? null;
@@ -93,6 +93,24 @@ final class Session
         return $b !== null && ($b['admin'] || in_array($turnierId, $b['turniere'], true));
     }
 
+    /** Hauptkampfrichter dieses Turniers (nur das Kampfgericht, nicht der Rest des Turniers). */
+    public static function hauptkampfrichter(int $turnierId): bool
+    {
+        return in_array($turnierId, self::benutzer()['kampfgericht'] ?? [], true);
+    }
+
+    /** Darf das Kampfgericht dieses Turniers sehen und pflegen: Leitung des Turniers oder Hauptkampfrichter. */
+    public static function kampfgericht(int $turnierId): bool
+    {
+        return self::leitet($turnierId) || self::hauptkampfrichter($turnierId);
+    }
+
+    /** @return list<int> Turniere, in denen das Konto Hauptkampfrichter ist */
+    public static function kampfgerichtTurniere(): array
+    {
+        return self::benutzer()['kampfgericht'] ?? [];
+    }
+
     /** Dojo des angemeldeten Kontos (Coach-Bereich), sonst null. */
     public static function coachVerein(): ?int
     {
@@ -103,13 +121,14 @@ final class Session
     /**
      * @param list<int> $turniere geleitete Turniere
      * @param int|null $verein Dojo (Coach-Konto)
+     * @param list<int> $kampfgericht Turniere als Hauptkampfrichter
      */
-    public static function anmelden(int $id, string $name, bool $admin, array $turniere, ?int $verein = null, bool $demo = false): void
+    public static function anmelden(int $id, string $name, bool $admin, array $turniere, ?int $verein = null, bool $demo = false, array $kampfgericht = []): void
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
-        $_SESSION['benutzer'] = ['id' => $id, 'name' => $name, 'admin' => $admin, 'turniere' => $turniere, 'verein' => $verein, 'demo' => $demo && !$admin];
+        $_SESSION['benutzer'] = ['id' => $id, 'name' => $name, 'admin' => $admin, 'turniere' => $turniere, 'verein' => $verein, 'demo' => $demo && !$admin, 'kampfgericht' => $kampfgericht];
     }
 
     /**
@@ -117,11 +136,12 @@ final class Session
      * Ernennungen und Entzug sofort gelten.
      *
      * @param list<int> $turniere
+     * @param list<int> $kampfgericht
      */
-    public static function rechteAktualisieren(string $name, bool $admin, array $turniere, ?int $verein = null, bool $demo = false): void
+    public static function rechteAktualisieren(string $name, bool $admin, array $turniere, ?int $verein = null, bool $demo = false, array $kampfgericht = []): void
     {
         if (isset($_SESSION['benutzer']['id'])) {
-            $_SESSION['benutzer'] = ['id' => (int) $_SESSION['benutzer']['id'], 'name' => $name, 'admin' => $admin, 'turniere' => $turniere, 'verein' => $verein, 'demo' => $demo && !$admin];
+            $_SESSION['benutzer'] = ['id' => (int) $_SESSION['benutzer']['id'], 'name' => $name, 'admin' => $admin, 'turniere' => $turniere, 'verein' => $verein, 'demo' => $demo && !$admin, 'kampfgericht' => $kampfgericht];
         }
     }
 

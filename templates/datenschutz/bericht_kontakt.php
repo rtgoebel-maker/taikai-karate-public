@@ -48,6 +48,19 @@ $liste = static fn(array $zeilen, callable $text): string => implode('; ', array
         <p class="klein"><?= te('Je Anmeldung zusätzlich gespeichert: die gemeldeten Starter (deren Angaben gehören den Startern und stehen hier nicht).') ?></p>
     <?php endif; ?>
 
+    <?php if (!empty($bericht['kampfrichter'])): ?>
+        <h2><?= te('Kampfgericht ({anzahl})', ['anzahl' => count($bericht['kampfrichter'])]) ?></h2>
+        <table>
+            <thead><tr><th><?= te('Turnier') ?></th><th><?= te('Name') ?></th><th><?= te('Verein') ?></th><th><?= te('Einsatz') ?></th><th><?= te('Kontakt') ?></th><th><?= te('Quittung') ?></th></tr></thead>
+            <tbody><?php foreach ($bericht['kampfrichter'] as $k): ?>
+                <tr><td><?= e($k['turnier']) ?> (<?= e(datum_de($k['datum'])) ?>)</td><td><?= e($k['name']) ?><?= $k['lizenz'] ? '<br><span class="klein">' . e($k['lizenz']) . '</span>' : '' ?></td>
+                    <td><?= e($k['verein']) ?></td><td><?= e((string) ($k['tatami'] ?? '–')) ?> · <?= e(t(\Wettkampf\Kampfgericht\KampfgerichtService::FUNKTIONEN[$k['funktion']] ?? 'Kampfrichter')) ?></td>
+                    <td><?= e((string) ($k['telefon'] ?? '')) ?><?= $k['anschrift'] ? '<br>' . e($k['anschrift']) : '' ?><?= $k['bemerkung'] ? '<br><span class="klein">' . e($k['bemerkung']) . '</span>' : '' ?></td>
+                    <td><?= e((string) ($k['quittung_nr'] ?? '–')) ?><?= $k['ausgezahlt_am'] ? ' · ' . te('ausgezahlt {datum}', ['datum' => datum_de(substr((string) $k['ausgezahlt_am'], 0, 10))]) : '' ?></td></tr>
+            <?php endforeach; ?></tbody>
+        </table>
+    <?php endif; ?>
+
     <h2><?= te('Einwilligung in Einladungen') ?></h2>
     <?php if ($bericht['einladung']): $ei = $bericht['einladung']; ?>
         <p><?= te('Eingewilligt am {am} ({herkunft}, Textfassung {fassung}) als {name}, {dojo}; zuletzt eingeladen: {zuletzt}. Widerruf jederzeit – die Adresse wird dann gelöscht.', [

@@ -102,7 +102,7 @@ final class SicherheitController extends Controller
         $alt = $konten->eigeneAngabenAendern($id, $request->post);
         $rechte = $konten->rechte($id);
         if ($rechte !== null) {
-            Session::rechteAktualisieren($rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo']);
+            Session::rechteAktualisieren($rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo'], $rechte['kampfgericht']);
         }
         if ($alt !== null) {
             $this->app->postausgang()?->einreihen($alt, t('E-Mail-Adresse geändert – Taikai – Karate'), self::hinweisText(

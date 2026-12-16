@@ -145,6 +145,11 @@ $this->layout('layout', ['titel' => $neu ? t('Neues Turnier') : t('Einstellungen
             <p><?= te('Tablets (Eingabe) und Handys (Ausruf) per QR-Code anmelden – Sie geben jedes Gerät frei und können es jederzeit sperren.') ?></p>
             <a class="knopf" href="<?= e(url("turnier/{$turnier['id']}/geraete")) ?>"><?= te('Geräte koppeln …') ?></a>
         </div>
+        <div class="karte">
+            <h2><?= te('Kampfgericht') ?> <span class="hilfe"><?= te('optional') ?></span></h2>
+            <p><?= te('Kampfrichter und Obleute je Tatami, Zugang für den Hauptkampfrichter, Aufwandsentschädigung mit Quittung.') ?></p>
+            <a class="knopf" href="<?= e(url("turnier/{$turnier['id']}/kampfgericht")) ?>"><?= te('Kampfgericht …') ?></a>
+        </div>
         <?php if (!\Wettkampf\Kern\Http\Session::istDemo()): ?>
         <div class="karte">
             <h2><?= te('Turnierleitung') ?></h2>

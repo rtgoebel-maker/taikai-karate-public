@@ -32,6 +32,20 @@ final class FuehrungPruefung implements MiddlewareInterface
         '/coach/turnier/{id}/antraege',
         '/turnier/{id}/halle/zuruecknehmen',
         '/turnier/{id}/halle/loeschen', // Laptop löscht ein Turnier, das er nicht mehr führt (prüft der Dienst)
+        // Kampfgericht: wird online gepflegt, nicht an den Hallen-Laptop übergeben (Kampfrichter, Abrechnung, Quittungen)
+        '/turnier/{id}/kampfgericht/einschalten',
+        '/turnier/{id}/kampfgericht/soll',
+        '/turnier/{id}/kampfgericht/person',
+        '/turnier/{id}/kampfgericht/person/{pid}',
+        '/turnier/{id}/kampfgericht/person/{pid}/einteilen',
+        '/turnier/{id}/kampfgericht/person/{pid}/loeschen',
+        '/turnier/{id}/kampfgericht/uebernehmen',
+        '/turnier/{id}/kampfgericht/hauptkampfrichter',
+        '/turnier/{id}/kampfgericht/hauptkampfrichter/{benutzerid}/entfernen',
+        '/turnier/{id}/kampfgericht/abrechnung',
+        '/turnier/{id}/kampfgericht/person/{pid}/betrag',
+        '/turnier/{id}/kampfgericht/person/{pid}/auszahlung',
+        '/turnier/{id}/kampfgericht/quittungen',
     ];
 
     public function __construct(private readonly App $app) {}

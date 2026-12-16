@@ -101,7 +101,7 @@ final class AuthController extends Controller
         $istLeitung = $rechte['admin'] || $rechte['turniere'] !== [] || $rechte['demo'];
         // selbst angelegtes Dojo-Konto (Online-Anmeldung) sieht vor der Zuordnung zum Dojo seine eigenen Meldungen
         $selbstAngelegt = $benutzer['ablauf_am'] !== null;
-        if (!$istLeitung && $rechte['verein'] === null && !$selbstAngelegt) {
+        if (!$istLeitung && $rechte['verein'] === null && $rechte['kampfgericht'] === [] && !$selbstAngelegt) {
             throw new FachFehler(t('Für dieses Konto ist noch kein Bereich freigeschaltet. Die Administration kann ihm ein Dojo zuordnen oder eine Turnierleitung es einem Turnier.'));
         }
         $zurueck = self::internerPfad($request->text('zurueck'));
@@ -243,11 +243,14 @@ final class AuthController extends Controller
         $konten = new Konten($this->db);
         $rechte = $konten->rechte($benutzerId) ?? throw new FachFehler(t('Das Konto ist nicht mehr aktiv.'));
         $istLeitung = $rechte['admin'] || $rechte['turniere'] !== [] || $rechte['demo'];
-        Session::anmelden($benutzerId, $rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo']);
+        Session::anmelden($benutzerId, $rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo'], $rechte['kampfgericht']);
         (new Protokoll($this->db))->aufraeumen(); // Aufbewahrungsfrist globaler Einträge (ohne Cronjob)
         (new DojoKonten($this->db))->aufraeumen(); // abgelaufene Dojo-Konten (ohne Cronjob)
-        // reines Coach-Konto: Startseite der Leitung ist gesperrt, also zu „Meine Meldungen“
-        return $this->weiter(!$istLeitung && $zurueck === '/' ? 'coach' : $zurueck);
+        // reines Coach-Konto: Startseite der Leitung ist gesperrt, also zu „Meine Meldungen“; reiner Hauptkampfrichter: zum Kampfgericht
+        if (!$istLeitung && $zurueck === '/') {
+            return $this->weiter($rechte['verein'] === null && $rechte['kampfgericht'] !== [] ? 'kampfgericht' : 'coach');
+        }
+        return $this->weiter($zurueck);
     }
 
     /** Grobe Gerätebezeichnung aus dem User-Agent (nur zur Anzeige, kein Sicherheitsmerkmal). */
