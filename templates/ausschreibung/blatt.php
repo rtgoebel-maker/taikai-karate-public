@@ -7,7 +7,8 @@
  * @var array{titel: string, untertitel: string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
  *            layout: string, qr: string, qr_svg: string, anmeldelink: string, logos: list<string>, hintergrund: bool, blass: int,
  *            abschnitte: list<array{schluessel: string, titel: string, text: string}>, nach: list<array{schluessel: string, titel: string, text: string}>,
- *            gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>} $a
+ *            gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>,
+ *            kata_listen: list<string>} $a
  * @var callable(string): string $bild Adresse eines Turnierbildes
  */
 use Wettkampf\Turnier\LogoService;
@@ -81,6 +82,14 @@ $abschnitte = static function (array $liste) use ($verlinkt, $qr, $a): string {
             <?php if ($a['mannschaft']): ?>
                 <h3 class="aus-block aus-untertitel-gruppe" data-mit-naechstem><?= te('Mannschaft') ?></h3>
                 <?= $tabelle($a['mannschaft']) ?>
+            <?php endif; ?>
+            <?php if ($a['kata_listen']): ?>
+                <div class="aus-block aus-kata-legende">
+                    <div class="aus-kata-titel"><?= te('Kata-Listen') ?></div>
+                    <?php foreach ($a['kata_listen'] as $i => $liste): ?>
+                        <div class="aus-kata-liste"><strong><?= te('Liste {n}', ['n' => $i + 1]) ?>:</strong> <span><?= e($liste) ?></span></div>
+                    <?php endforeach; ?>
+                </div>
             <?php endif; ?>
         <?php endif; ?>
         <?= $abschnitte($a['nach']) ?>

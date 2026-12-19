@@ -86,7 +86,7 @@ final class AusschreibungService
      * @param array<string, mixed> $turnier
      * @return array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
      *               layout: string, qr: string, logos: ?list<string>, blass: int, oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string,
-     *               texte: array<string, string>, aus: list<string>}
+     *               kata_legende: bool, texte: array<string, string>, aus: list<string>}
      */
     public static function einstellungen(array $turnier): array
     {
@@ -112,6 +112,7 @@ final class AusschreibungService
             'oeffentlich' => !empty($e['oeffentlich']),
             'gruppen' => !array_key_exists('gruppen', $e) || !empty($e['gruppen']),
             'gruppen_hinweis' => isset($e['gruppen_hinweis']) && is_string($e['gruppen_hinweis']) ? $e['gruppen_hinweis'] : null,
+            'kata_legende' => !array_key_exists('kata_legende', $e) || !empty($e['kata_legende']),
             'texte' => $texte,
             'aus' => array_values(array_intersect(array_keys(self::alleAbschnitte()), (array) ($e['aus'] ?? []))),
         ];
@@ -194,7 +195,8 @@ final class AusschreibungService
      * @return array{titel: string, untertitel: string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
      *               layout: string, qr: string, qr_svg: string, anmeldelink: string, logos: list<string>, hintergrund: bool, blass: int,
      *               abschnitte: list<array{schluessel: string, titel: string, text: string}>, nach: list<array{schluessel: string, titel: string, text: string}>,
-     *               gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>}
+     *               gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>,
+     *               kata_listen: list<string>}
      */
     public function ansicht(array $turnier, string $anmeldeLink, string $datenschutzLink, bool $ohneHintergrund = false): array
     {
@@ -220,6 +222,25 @@ final class AusschreibungService
             } else {
                 $einzel[] = $zeile;
             }
+        }
+        // Kata-Listen als Legende: jede Liste einmal unter den Tabellen, in der Zeile nur „Kata (Liste n)“
+        $kataListen = [];
+        if ($e['kata_legende']) {
+            $nummern = static function (array $zeilen) use (&$kataListen): array {
+                foreach ($zeilen as $i => $z) {
+                    if ($z['kata'] !== '') {
+                        $n = array_search($z['kata'], $kataListen, true);
+                        if ($n === false) {
+                            $kataListen[] = $z['kata'];
+                            $n = count($kataListen) - 1;
+                        }
+                        $zeilen[$i]['disziplin'] = t('Kata (Liste {n})', ['n' => $n + 1]);
+                    }
+                }
+                return $zeilen;
+            };
+            $einzel = $nummern($einzel);
+            $mannschaft = $nummern($mannschaft);
         }
         $abschnitteVor = $abschnitte(self::ABSCHNITTE);
         $qr = self::istAbsolut($anmeldeLink) ? $e['qr'] : 'aus';
@@ -248,6 +269,7 @@ final class AusschreibungService
             'einzel' => $einzel,
             'mannschaft' => $mannschaft,
             'exklusiv' => self::exklusiv($klassen),
+            'kata_listen' => $kataListen,
         ];
     }
 
@@ -315,6 +337,7 @@ final class AusschreibungService
             'oeffentlich' => !empty($post['oeffentlich']),
             'gruppen' => !empty($post['gruppen']),
             'gruppen_hinweis' => $eigen('gruppen_hinweis', 500),
+            'kata_legende' => !empty($post['kata_legende']),
             'texte' => $texte,
             'aus' => $aus,
         ];
@@ -395,8 +418,9 @@ final class AusschreibungService
             default => t('{von} – {bis} Jahre', ['von' => $von, 'bis' => $bis]),
         };
         $form = kumite_form_text($k['kumite_form'] === null ? null : (string) $k['kumite_form']);
+        $kata = str_starts_with((string) $k['disziplin'], 'kata') ? trim((string) $k['erlaubte_kata']) : '';
         $disziplin = str_starts_with((string) $k['disziplin'], 'kata')
-            ? 'Kata' . (trim((string) $k['erlaubte_kata']) !== '' ? ' (' . trim((string) $k['erlaubte_kata']) . ')' : '')
+            ? 'Kata' . ($kata !== '' ? " ($kata)" : '')
             : ($form !== '' ? $form : 'Kumite');
         return [
             'code' => (string) $k['code'],
@@ -404,6 +428,7 @@ final class AusschreibungService
             'alter' => $alter,
             'graduierung' => Graduierung::bereichText($k['grad_min'] === null ? null : (int) $k['grad_min'], $k['grad_max'] === null ? null : (int) $k['grad_max']),
             'disziplin' => $disziplin,
+            'kata' => $kata,
         ];
     }
 

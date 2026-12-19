@@ -4,7 +4,7 @@
  * Gestaltung (Logos, Hintergrundbild, Farben), Veröffentlichung über den Anmeldelink.
  * @var array<string, mixed> $turnier
  * @var array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string, layout: string, qr: string, logos: ?list<string>, blass: int,
- *            oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, texte: array<string, string>, aus: list<string>} $e
+ *            oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, kata_legende: bool, texte: array<string, string>, aus: list<string>} $e
  * @var array<string, string> $vorschlaege
  * @var array<string, array{breite: int, hoehe: int, version: string}> $logos
  * @var string $oeffentlichLink
@@ -110,6 +110,7 @@ $schriftAuswahl = static function (string $name, string $wahl): string {
     <section class="karte">
         <h2><?= te('Gruppen') ?></h2>
         <label class="check"><input type="checkbox" name="gruppen" value="1"<?= chk($e['gruppen']) ?>> <?= te('Gruppentabellen aus den Klassen zeigen (Einzel und Mannschaft)') ?></label>
+        <label class="check"><input type="checkbox" name="kata_legende" value="1"<?= chk($e['kata_legende']) ?>> <?= te('Kata-Listen als Legende unter den Tabellen (in der Zeile nur „Kata (Liste 1)“ – spart Platz)') ?></label>
         <label><?= te('Hervorgehobener Hinweis über den Tabellen') ?> <?= $stand('gruppen_hinweis') ?> <input name="gruppen_hinweis" maxlength="500" value="<?= e($wert('gruppen_hinweis')) ?>"></label>
         <p class="hilfe"><?= th('Die Tabellen folgen den <a href="{url}">Klassen</a> (Kürzel, Geschlecht, Alter, Graduierung, Disziplin bzw. Kata). Sich ausschließende Gruppen werden automatisch genannt.', ['url' => url("turnier/$tid/klassen")]) ?></p>
         <?php foreach (A::NACH_GRUPPEN as $k => $titel): ?>

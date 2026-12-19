@@ -288,6 +288,11 @@ table.q-felder th { width: 42mm; text-align: left; font-weight: 600; }
 .aus-gruppen th, .aus-gruppen td { border: 0; background: transparent; }
 .aus-gruppen th { text-align: left; padding: .6mm 6mm .6mm 0; font-size: 10.5pt; }
 .aus-gruppen td { padding: .4mm 6mm .4mm 0; vertical-align: top; }
+/* Kata-Listen als Legende unter den Gruppentabellen */
+.aus-kata-legende { margin: 0 0 4mm 4mm; padding: 2mm 3mm; border-left: .8mm solid var(--aus-titel, #1d3c8f); background: rgba(255, 255, 255, .7); }
+.aus-kata-titel { font-weight: 700; color: var(--aus-titel, #1d3c8f); margin-bottom: 1mm; }
+.aus-kata-liste { display: grid; grid-template-columns: 16mm 1fr; gap: 2mm; margin-bottom: .6mm; }
+.aus-layout-modern .aus-kata-legende, .aus-layout-kompakt .aus-kata-legende { margin-left: 0; }
 /* Links (Anmeldung, Datenschutz): klickbar, auch im PDF; dezent in Titelfarbe */
 .ausschreibung .aus-text a { color: var(--aus-titel, #1d3c8f); text-decoration: underline; text-decoration-thickness: .2mm; }
 /* QR-Code zum Anmeldelink: weiß hinterlegt (lesbar auch über dem Hintergrundbild) */

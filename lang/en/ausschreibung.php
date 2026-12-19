@@ -96,6 +96,10 @@ return [
     'kein QR-Code' => 'no QR code',
     'Der QR-Code erscheint, sobald die öffentliche Adresse eingerichtet ist (System → E-Mail-Versand) – ohne sie wäre der Anmeldelink unvollständig.' => 'The QR code appears once the public address is set up (System → Email sending) – without it the registration link would be incomplete.',
     'Der QR-Code führt direkt zur Anmeldung; der Anmeldelink im Text ist auch im PDF anklickbar.' => 'The QR code leads straight to the registration; the registration link in the text can also be clicked in the PDF.',
+    'Kata (Liste {n})' => 'Kata (list {n})',
+    'Kata-Listen' => 'Kata lists',
+    'Liste {n}' => 'List {n}',
+    'Kata-Listen als Legende unter den Tabellen (in der Zeile nur „Kata (Liste 1)“ – spart Platz)' => 'Kata lists as a legend below the tables (the row only shows “Kata (list 1)” – saves space)',
     // öffentliche Ansicht
     'Zur Anmeldung' => 'To the registration',
     'Vorschau – noch nicht veröffentlicht' => 'Preview – not published yet',
