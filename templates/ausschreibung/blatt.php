@@ -5,7 +5,8 @@
  * JavaScript bleibt es ein durchgehendes Blatt, das der Browser beim Drucken selbst umbricht.
  * Adressen in den Texten (Anmeldelink, Datenschutz) sind klickbar – auch im gespeicherten PDF.
  * @var array{titel: string, untertitel: string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
- *            layout: string, qr: string, qr_svg: string, anmeldelink: string, logos: list<string>, hintergrund: bool, blass: int,
+ *            layout: string, qr: string, qr_svg: string, anmeldelink: string, logos: array<string, list<array{art: string, groesse: int}>>,
+ *            hintergrund: bool, blass: int, kopfzeile: string, kopfzeile_text: string, fusszeile_text: string, seitenzahl: bool,
  *            abschnitte: list<array{schluessel: string, titel: string, text: string}>, nach: list<array{schluessel: string, titel: string, text: string}>,
  *            gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>,
  *            kata_listen: list<string>} $a
@@ -43,6 +44,15 @@ $verlinkt = static function (string $text): string {
 };
 // QR-Code: SVG aus Kern\QrCode (nur Pfade der Bibliothek, Inhalt steckt im Muster), auf dem eigenen Server erzeugt
 $qr = static fn(): string => '<a class="aus-qr" href="' . e($a['anmeldelink']) . '">' . $a['qr_svg'] . '<span>' . te('Zur Anmeldung') . '</span></a>';
+// Logos eines Platzes: Höhe in mm (geprüfte Zahl), Breite folgt dem Seitenverhältnis
+$logos = static function (string $pos) use ($a, $bild): string {
+    $h = '';
+    foreach ($a['logos'][$pos] ?? [] as $l) {
+        $h .= '<img src="' . e($bild($l['art'])) . '" alt="' . te(LogoService::ARTEN[$l['art']]) . '" style="height:' . (int) $l['groesse'] . 'mm">';
+    }
+    return $h;
+};
+$hat = static fn(string ...$plaetze): bool => array_intersect_key($a['logos'], array_flip($plaetze)) !== [];
 $abschnitte = static function (array $liste) use ($verlinkt, $qr, $a): string {
     $h = '';
     foreach ($liste as $s) {
@@ -55,21 +65,35 @@ $abschnitte = static function (array $liste) use ($verlinkt, $qr, $a): string {
 ?>
 <link rel="stylesheet" href="<?= e(asset('schriften.css')) ?>">
 <script src="<?= e(asset('ausschreibung.js')) ?>" defer></script>
-<div class="blatt ausschreibung aus-layout-<?= e($a['layout']) ?><?= $a['hintergrund'] ? ' mit-hintergrund' : '' ?>" style="<?= e($stil) ?>" data-ausschreibung>
+<div class="blatt ausschreibung aus-layout-<?= e($a['layout']) ?> aus-kopfzeile-<?= e($a['kopfzeile']) ?><?= $a['hintergrund'] ? ' mit-hintergrund' : '' ?>" style="<?= e($stil) ?>" data-ausschreibung>
     <?php if ($a['hintergrund']): ?><img class="aus-hintergrund" src="<?= e($bild(LogoService::AUSSCHREIBUNG)) ?>" alt=""><?php endif; ?>
+    <?php if ($a['kopfzeile'] !== 'aus'): ?>
+        <div class="aus-kopfzeile">
+            <div class="aus-zeile-links"><?= $logos('kopfzeile-links') ?><span><?= e($a['kopfzeile_text']) ?></span></div>
+            <div class="aus-zeile-rechts"><?= $logos('kopfzeile-rechts') ?></div>
+        </div>
+    <?php endif; ?>
     <div class="aus-inhalt">
         <div class="aus-block aus-kopf">
-            <?php if ($a['logos'] || $a['qr'] === 'kopf'): ?>
+            <?php if ($hat('kopf-links', 'kopf-mitte', 'kopf-rechts') || $a['qr'] === 'kopf'): ?>
                 <div class="aus-logos">
-                    <?php foreach ($a['logos'] as $art): ?><img src="<?= e($bild($art)) ?>" alt="<?= te(LogoService::ARTEN[$art]) ?>"><?php endforeach; ?>
-                    <?= $a['qr'] === 'kopf' ? $qr() : '' ?>
+                    <div class="aus-logos-links"><?= $logos('kopf-links') ?></div>
+                    <div class="aus-logos-mitte"><?= $logos('kopf-mitte') ?></div>
+                    <div class="aus-logos-rechts"><?= $logos('kopf-rechts') ?><?= $a['qr'] === 'kopf' ? $qr() : '' ?></div>
                 </div>
             <?php endif; ?>
-            <div class="aus-titelband">
-                <h1 class="aus-titel"><?= e($a['titel']) ?></h1>
-                <?php if ($a['untertitel'] !== ''): ?><p class="aus-untertitel"><?= e($a['untertitel']) ?></p><?php endif; ?>
+            <div class="aus-titelband<?= $hat('titel-links', 'titel-rechts') ? ' aus-mit-titellogos' : '' ?>">
+                <?php if ($hat('titel-links', 'titel-rechts')): ?><div class="aus-titellogos"><?= $logos('titel-links') ?></div><?php endif; ?>
+                <div class="aus-titeltext">
+                    <h1 class="aus-titel"><?= e($a['titel']) ?></h1>
+                    <?php if ($a['untertitel'] !== ''): ?><p class="aus-untertitel"><?= e($a['untertitel']) ?></p><?php endif; ?>
+                </div>
+                <?php if ($hat('titel-links', 'titel-rechts')): ?><div class="aus-titellogos"><?= $logos('titel-rechts') ?></div><?php endif; ?>
             </div>
         </div>
+        <?php foreach (['links', 'rechts'] as $seite): ?>
+            <?php if ($hat("text-$seite")): ?><div class="aus-block aus-fluss aus-fluss-<?= $seite ?>"><?= $logos("text-$seite") ?></div><?php endif; ?>
+        <?php endforeach; ?>
         <?= $abschnitte($a['abschnitte']) ?>
         <?php if ($a['gruppen']): ?>
             <h2 class="aus-block aus-gruppen-titel" data-mit-naechstem><?= te('Gruppen') ?></h2>
@@ -94,4 +118,14 @@ $abschnitte = static function (array $liste) use ($verlinkt, $qr, $a): string {
         <?php endif; ?>
         <?= $abschnitte($a['nach']) ?>
     </div>
+    <?php if ($a['fusszeile_text'] !== '' || $a['seitenzahl'] || $hat('fusszeile-links', 'fusszeile-mitte', 'fusszeile-rechts')): ?>
+        <div class="aus-fusszeile">
+            <div class="aus-zeile-links"><?= $logos('fusszeile-links') ?><span><?= e($a['fusszeile_text']) ?></span></div>
+            <div class="aus-zeile-mitte"><?= $logos('fusszeile-mitte') ?></div>
+            <div class="aus-zeile-rechts">
+                <?php if ($a['seitenzahl']): ?><span class="aus-seitenzahl"><?= str_replace(['{nr}', '{anzahl}'], ['<span data-seite-nr>1</span>', '<span data-seiten>1</span>'], te('Seite {nr} von {anzahl}')) ?></span><?php endif; ?>
+                <?= $logos('fusszeile-rechts') ?>
+            </div>
+        </div>
+    <?php endif; ?>
 </div>

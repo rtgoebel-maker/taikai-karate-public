@@ -3,8 +3,9 @@
  * Ausschreibung bearbeiten: Abschnitte aus den Turnierangaben (automatisch) oder mit eigenem Text, ein-/ausblenden,
  * Gestaltung (Logos, Hintergrundbild, Farben), Veröffentlichung über den Anmeldelink.
  * @var array<string, mixed> $turnier
- * @var array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string, layout: string, qr: string, logos: ?list<string>, blass: int,
- *            oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, kata_legende: bool, texte: array<string, string>, aus: list<string>} $e
+ * @var array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string, layout: string, qr: string, logo_layout: array<string, array{pos: string, groesse: int}>, blass: int,
+ *            oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, kata_legende: bool, kopfzeile: string, kopfzeile_text: ?string,
+ *            fusszeile: bool, fusszeile_text: ?string, seitenzahl: bool, texte: array<string, string>, aus: list<string>} $e
  * @var array<string, string> $vorschlaege
  * @var array<string, array{breite: int, hoehe: int, version: string}> $logos
  * @var string $oeffentlichLink
@@ -15,8 +16,9 @@ use Wettkampf\Turnier\LogoService;
 
 $this->layout('layout', ['titel' => t('Ausschreibung'), 'turnier' => $turnier, 'aktiv' => 'druck']);
 $tid = (int) $turnier['id'];
-$eigen = static fn(string $k): bool => in_array($k, ['titel', 'untertitel', 'gruppen_hinweis'], true) ? $e[$k] !== null : isset($e['texte'][$k]);
-$wert = static fn(string $k): string => in_array($k, ['titel', 'untertitel', 'gruppen_hinweis'], true) ? ($e[$k] ?? $vorschlaege[$k]) : ($e['texte'][$k] ?? $vorschlaege[$k]);
+$felder = ['titel', 'untertitel', 'gruppen_hinweis', 'kopfzeile_text', 'fusszeile_text'];
+$eigen = static fn(string $k): bool => in_array($k, $felder, true) ? $e[$k] !== null : isset($e['texte'][$k]);
+$wert = static fn(string $k): string => in_array($k, $felder, true) ? ($e[$k] ?? $vorschlaege[$k]) : ($e['texte'][$k] ?? $vorschlaege[$k]);
 $stand = static function (string $k) use ($eigen): string {
     if (!$eigen($k)) {
         return '<span class="tag ok">' . te('automatisch aus den Turnierangaben') . '</span>';
@@ -81,12 +83,19 @@ $schriftAuswahl = static function (string $name, string $wahl): string {
             <label><?= te('Schrift Text') ?> <?= $schriftAuswahl('schrift_text', $e['schrift_text']) ?></label>
         </div>
         <p class="hilfe"><?= te('Gängige, frei lizenzierte Schriften (SIL Open Font License bzw. Apache 2.0), vom eigenen Server geladen.') ?></p>
-        <fieldset>
-            <legend><?= te('Logos oben') ?></legend>
+        <fieldset class="aus-logo-plaetze">
+            <legend><?= te('Logos') ?></legend>
             <?php foreach ($logoArten as $art => $name): ?>
-                <label class="check"><input type="checkbox" name="logos[]" value="<?= e($art) ?>"<?= chk($e['logos'] === null || in_array($art, $e['logos'], true)) ?>> <?= te($name) ?></label>
+                <div class="zeile">
+                    <label><?= te($name) ?>
+                        <select name="logo[<?= e($art) ?>][pos]">
+                            <?php foreach (A::LOGO_POSITIONEN as $k => $text): ?><option value="<?= e($k) ?>"<?= sel($k, $e['logo_layout'][$art]['pos']) ?>><?= te($text) ?></option><?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label><?= te('Höhe (mm)') ?> <input type="number" name="logo[<?= e($art) ?>][groesse]" min="<?= A::LOGO_GROESSE_MIN ?>" max="<?= A::LOGO_GROESSE_MAX ?>" value="<?= $e['logo_layout'][$art]['groesse'] ?>"></label>
+                </div>
             <?php endforeach; ?>
-            <p class="hilfe"><?= th('Logos werden unter <a href="{url}">Urkunden gestalten</a> hochgeladen und hier mitverwendet.', ['url' => url("turnier/$tid/druck/urkunden/gestalten")]) ?></p>
+            <p class="hilfe"><?= th('Logos werden unter <a href="{url}">Urkunden gestalten</a> hochgeladen und hier mitverwendet. Die Breite folgt dem Seitenverhältnis; in Kopf- und Fußzeile höchstens 20 mm hoch.', ['url' => url("turnier/$tid/druck/urkunden/gestalten")]) ?></p>
         </fieldset>
         <fieldset>
             <legend><?= te('Hintergrundbild') ?></legend>
@@ -98,6 +107,20 @@ $schriftAuswahl = static function (string $name, string $wahl): string {
             <label><span><?= str_replace('{wert}', '<b id="aus-blass-wert">' . $e['blass'] . '</b>', te('Deckkraft (blass = gut lesbar): {wert} %')) ?></span> <input type="range" name="blass" min="<?= A::BLASS_MIN ?>" max="<?= A::BLASS_MAX ?>" step="5" value="<?= $e['blass'] ?>" data-anzeige="aus-blass-wert"></label>
             <p class="hilfe"><?= te('Ein neues Bild erscheint in der Vorschau nach dem Speichern.') ?></p>
         </fieldset>
+    </section>
+
+    <section class="karte">
+        <h2><?= te('Kopf- und Fußzeile') ?></h2>
+        <label><?= te('Kopfzeile') ?>
+            <select name="kopfzeile">
+                <?php foreach (A::KOPFZEILEN as $k => $text): ?><option value="<?= e($k) ?>"<?= sel($k, $e['kopfzeile']) ?>><?= te($text) ?></option><?php endforeach; ?>
+            </select>
+        </label>
+        <label><?= te('Text der Kopfzeile') ?> <?= $stand('kopfzeile_text') ?> <input name="kopfzeile_text" maxlength="<?= A::MAX_TITEL ?>" value="<?= e($wert('kopfzeile_text')) ?>"></label>
+        <label class="check"><input type="checkbox" name="fusszeile" value="1"<?= chk($e['fusszeile']) ?>> <?= te('Fußzeile mit Text') ?></label>
+        <label><?= te('Text der Fußzeile') ?> <?= $stand('fusszeile_text') ?> <input name="fusszeile_text" maxlength="<?= A::MAX_TITEL ?>" value="<?= e($wert('fusszeile_text')) ?>"></label>
+        <label class="check"><input type="checkbox" name="seitenzahl" value="1"<?= chk($e['seitenzahl']) ?>> <?= te('Seitenzahl „Seite 1 von 3“ in der Fußzeile') ?></label>
+        <p class="hilfe"><?= te('Kopf- und Fußzeile stehen auf jeder A4-Seite; Logos lassen sich oben bei „Logos“ dort hinsetzen.') ?></p>
     </section>
 
     <section class="karte">

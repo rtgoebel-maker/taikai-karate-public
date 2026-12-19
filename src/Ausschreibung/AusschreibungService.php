@@ -71,6 +71,34 @@ final class AusschreibungService
         'modern' => ['Modern', 'Farbiges Titelband über die ganze Breite, Angaben mit Trennlinien, Tabellen mit farbiger Kopfzeile.'],
         'kompakt' => ['Kompakt', 'Titel links mit Linie, kleinere Schrift und engere Abstände – passt auf weniger Seiten.'],
     ];
+    /**
+     * Wo ein Logo steht (je Logo wählbar, Größe = Höhe in mm, Breite folgt dem Seitenverhältnis). „im Text“: das Logo
+     * steht am Rand, die Angaben fließen daneben weiter. Kopf- und Fußzeile wiederholen sich auf jeder Seite.
+     */
+    public const LOGO_POSITIONEN = [
+        'kopf-links' => 'oben links (über dem Titel)',
+        'kopf-mitte' => 'oben Mitte (über dem Titel)',
+        'kopf-rechts' => 'oben rechts (über dem Titel)',
+        'titel-links' => 'neben dem Titel links',
+        'titel-rechts' => 'neben dem Titel rechts',
+        'text-links' => 'im Text links (Text fließt daneben)',
+        'text-rechts' => 'im Text rechts (Text fließt daneben)',
+        'kopfzeile-links' => 'Kopfzeile links (jede Seite)',
+        'kopfzeile-rechts' => 'Kopfzeile rechts (jede Seite)',
+        'fusszeile-links' => 'Fußzeile links (jede Seite)',
+        'fusszeile-mitte' => 'Fußzeile Mitte (jede Seite)',
+        'fusszeile-rechts' => 'Fußzeile rechts (jede Seite)',
+        'aus' => 'nicht zeigen',
+    ];
+    public const LOGO_GROESSE_MIN = 8;
+    public const LOGO_GROESSE_MAX = 60;
+    public const LOGO_GROESSE = 24;
+    /** Kopfzeile: auf welchen Seiten (die erste Seite trägt ohnehin den Titel) */
+    public const KOPFZEILEN = [
+        'ab2' => 'ab Seite 2',
+        'alle' => 'auf allen Seiten',
+        'aus' => 'keine Kopfzeile',
+    ];
     /** Wo der QR-Code zum Anmeldelink steht */
     public const QR_POSITIONEN = [
         'meldung' => 'beim Abschnitt „Meldung“',
@@ -85,8 +113,9 @@ final class AusschreibungService
      *
      * @param array<string, mixed> $turnier
      * @return array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
-     *               layout: string, qr: string, logos: ?list<string>, blass: int, oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string,
-     *               kata_legende: bool, texte: array<string, string>, aus: list<string>}
+     *               layout: string, qr: string, logo_layout: array<string, array{pos: string, groesse: int}>, blass: int, oeffentlich: bool,
+     *               gruppen: bool, gruppen_hinweis: ?string, kata_legende: bool, kopfzeile: string, kopfzeile_text: ?string, fusszeile: bool,
+     *               fusszeile_text: ?string, seitenzahl: bool, texte: array<string, string>, aus: list<string>}
      */
     public static function einstellungen(array $turnier): array
     {
@@ -107,12 +136,17 @@ final class AusschreibungService
             'schrift_text' => self::schrift($e['schrift_text'] ?? null),
             'layout' => self::auswahl($e['layout'] ?? null, self::LAYOUTS),
             'qr' => self::auswahl($e['qr'] ?? null, self::QR_POSITIONEN),
-            'logos' => isset($e['logos']) && is_array($e['logos']) ? array_values(array_intersect(array_keys(LogoService::ARTEN), $e['logos'])) : null,
+            'logo_layout' => self::logoLayout($e['logo_layout'] ?? null, $e['logos'] ?? null),
             'blass' => max(self::BLASS_MIN, min(self::BLASS_MAX, (int) ($e['blass'] ?? self::BLASS_STANDARD))),
             'oeffentlich' => !empty($e['oeffentlich']),
             'gruppen' => !array_key_exists('gruppen', $e) || !empty($e['gruppen']),
             'gruppen_hinweis' => isset($e['gruppen_hinweis']) && is_string($e['gruppen_hinweis']) ? $e['gruppen_hinweis'] : null,
             'kata_legende' => !array_key_exists('kata_legende', $e) || !empty($e['kata_legende']),
+            'kopfzeile' => self::auswahl($e['kopfzeile'] ?? null, self::KOPFZEILEN),
+            'kopfzeile_text' => isset($e['kopfzeile_text']) && is_string($e['kopfzeile_text']) ? $e['kopfzeile_text'] : null,
+            'fusszeile' => !array_key_exists('fusszeile', $e) || !empty($e['fusszeile']),
+            'fusszeile_text' => isset($e['fusszeile_text']) && is_string($e['fusszeile_text']) ? $e['fusszeile_text'] : null,
+            'seitenzahl' => !array_key_exists('seitenzahl', $e) || !empty($e['seitenzahl']),
             'texte' => $texte,
             'aus' => array_values(array_intersect(array_keys(self::alleAbschnitte()), (array) ($e['aus'] ?? []))),
         ];
@@ -165,6 +199,8 @@ final class AusschreibungService
         $datenschutz = explode("\n", (new Hinweise($this->db))->ausschreibung($turnier, $datenschutzLink));
         array_shift($datenschutz);
         $ort = trim((string) ($turnier['ort'] ?? ''));
+        $gespeichert = self::einstellungen($turnier);
+        $absender = explode("\n", trim($rechnung['absender']));
 
         return [
             'titel' => (string) $turnier['name'],
@@ -184,6 +220,8 @@ final class AusschreibungService
             'hinweise' => implode("\n\n", $hinweise),
             'datenschutz' => implode("\n", $datenschutz),
             'gruppen_hinweis' => $min === null ? '' : t('Es werden nur Meldungen {bereich} angenommen.', ['bereich' => Graduierung::bereichText($min, null)]),
+            'kopfzeile_text' => trim($gespeichert['titel'] ?? (string) $turnier['name']) . ' · ' . datum_de((string) $turnier['datum']),
+            'fusszeile_text' => trim($absender[0]),
         ];
     }
 
@@ -193,7 +231,8 @@ final class AusschreibungService
      *
      * @param array<string, mixed> $turnier
      * @return array{titel: string, untertitel: string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
-     *               layout: string, qr: string, qr_svg: string, anmeldelink: string, logos: list<string>, hintergrund: bool, blass: int,
+     *               layout: string, qr: string, qr_svg: string, anmeldelink: string, logos: array<string, list<array{art: string, groesse: int}>>,
+     *               hintergrund: bool, blass: int, kopfzeile: string, kopfzeile_text: string, fusszeile_text: string, seitenzahl: bool,
      *               abschnitte: list<array{schluessel: string, titel: string, text: string}>, nach: list<array{schluessel: string, titel: string, text: string}>,
      *               gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>,
      *               kata_listen: list<string>}
@@ -243,6 +282,14 @@ final class AusschreibungService
             $mannschaft = $nummern($mannschaft);
         }
         $abschnitteVor = $abschnitte(self::ABSCHNITTE);
+        // Logos je Platz (nur hochgeladene); Logos in der Kopfzeile zeigen sie auch, wenn „keine Kopfzeile“ gewählt ist
+        $logos = [];
+        foreach ($e['logo_layout'] as $art => $l) {
+            if ($l['pos'] !== 'aus' && isset($vorhanden[$art])) {
+                $logos[$l['pos']][] = ['art' => $art, 'groesse' => $l['groesse']];
+            }
+        }
+        $kopfzeile = $e['kopfzeile'] === 'aus' && (isset($logos['kopfzeile-links']) || isset($logos['kopfzeile-rechts'])) ? 'alle' : $e['kopfzeile'];
         $qr = self::istAbsolut($anmeldeLink) ? $e['qr'] : 'aus';
         // Abschnitt „Meldung“ ausgeblendet oder leer: QR-Code oben zeigen
         if ($qr === 'meldung' && !in_array('meldung', array_column($abschnitteVor, 'schluessel'), true)) {
@@ -259,7 +306,11 @@ final class AusschreibungService
             'qr' => $qr,
             'qr_svg' => $qr === 'aus' ? '' : QrCode::svg($anmeldeLink),
             'anmeldelink' => $anmeldeLink,
-            'logos' => array_values(array_filter($e['logos'] ?? array_keys(LogoService::ARTEN), static fn(string $art) => isset($vorhanden[$art]))),
+            'logos' => $logos,
+            'kopfzeile' => $kopfzeile,
+            'kopfzeile_text' => $e['kopfzeile'] === 'aus' ? '' : trim($e['kopfzeile_text'] ?? $v['kopfzeile_text']),
+            'fusszeile_text' => $e['fusszeile'] ? trim($e['fusszeile_text'] ?? $v['fusszeile_text']) : '',
+            'seitenzahl' => $e['seitenzahl'],
             'hintergrund' => !$ohneHintergrund && isset($vorhanden[LogoService::AUSSCHREIBUNG]),
             'blass' => $e['blass'],
             'abschnitte' => $abschnitteVor,
@@ -332,12 +383,17 @@ final class AusschreibungService
             'schrift_text' => self::schrift($post['schrift_text'] ?? null),
             'layout' => self::auswahl($post['layout'] ?? null, self::LAYOUTS),
             'qr' => self::auswahl($post['qr'] ?? null, self::QR_POSITIONEN),
-            'logos' => array_values(array_intersect(array_keys(LogoService::ARTEN), array_map('strval', array_filter((array) ($post['logos'] ?? []), 'is_scalar')))),
+            'logo_layout' => self::logoLayout($post['logo'] ?? null, null),
             'blass' => max(self::BLASS_MIN, min(self::BLASS_MAX, (int) text_wert($post['blass'] ?? self::BLASS_STANDARD))),
             'oeffentlich' => !empty($post['oeffentlich']),
             'gruppen' => !empty($post['gruppen']),
             'gruppen_hinweis' => $eigen('gruppen_hinweis', 500),
             'kata_legende' => !empty($post['kata_legende']),
+            'kopfzeile' => self::auswahl($post['kopfzeile'] ?? null, self::KOPFZEILEN),
+            'kopfzeile_text' => $eigen('kopfzeile_text', self::MAX_TITEL),
+            'fusszeile' => !empty($post['fusszeile']),
+            'fusszeile_text' => $eigen('fusszeile_text', self::MAX_TITEL),
+            'seitenzahl' => !empty($post['seitenzahl']),
             'texte' => $texte,
             'aus' => $aus,
         ];
@@ -363,6 +419,28 @@ final class AusschreibungService
     {
         $w = text_wert($wert);
         return isset($liste[$w]) ? $w : (string) array_key_first($liste);
+    }
+
+    /**
+     * Lage und Größe je Logo, geprüft und mit dem Standard ergänzt (alle oben Mitte, 24 mm). Ältere Einstellungen mit einer
+     * reinen Auswahl ('logos' => [...]): nicht gewählte Logos werden nicht gezeigt.
+     *
+     * @return array<string, array{pos: string, groesse: int}>
+     */
+    public static function logoLayout(mixed $werte, mixed $alteAuswahl): array
+    {
+        $werte = is_array($werte) ? $werte : null;
+        $layout = [];
+        foreach (array_keys(LogoService::ARTEN) as $art) {
+            $w = is_array($werte[$art] ?? null) ? $werte[$art] : [];
+            $pos = is_string($w['pos'] ?? null) && isset(self::LOGO_POSITIONEN[$w['pos']]) ? $w['pos'] : 'kopf-mitte';
+            if ($werte === null && is_array($alteAuswahl) && !in_array($art, $alteAuswahl, true)) {
+                $pos = 'aus';
+            }
+            $groesse = is_numeric($w['groesse'] ?? null) ? (int) $w['groesse'] : self::LOGO_GROESSE;
+            $layout[$art] = ['pos' => $pos, 'groesse' => max(self::LOGO_GROESSE_MIN, min(self::LOGO_GROESSE_MAX, $groesse))];
+        }
+        return $layout;
     }
 
     /** Vollständige http(s)-Adresse (nur dann taugt sie für einen QR-Code auf Papier). */

@@ -2,7 +2,8 @@
  * Ausschreibung:
  * 1. Seiten: verteilt die Blöcke eines Blatts [data-ausschreibung] auf A4-Seiten gleicher Größe (Bildschirm wie Druck).
  *    Tabellen werden zeilenweise geteilt (Kopfzeile wiederholt, mindestens 3 Zeilen am Anfang), Blöcke mit data-mit-naechstem
- *    bleiben beim folgenden Block.
+ *    bleiben beim folgenden Block. Kopf- und Fußzeile stehen auf jeder Seite (Kopfzeile „ab Seite 2“ per CSS über
+ *    .aus-folgeseite), die Seitenzahlen trägt das Skript nach dem Verteilen ein.
  * 2. Live-Vorschau beim Bearbeiten: form[data-aus-vorschau] schickt die Eingaben (ohne Datei-Upload) an die Vorschau-Adresse
  *    und zeigt die Antwort im Rahmen rechts (srcdoc) – gespeichert wird erst mit dem Knopf.
  */
@@ -21,10 +22,13 @@
         const vorlage = blatt.cloneNode(true);
         let seite = blatt;
         let ziel = inhalt;
+        const seiten = [blatt];
 
         const neueSeite = () => {
             const neu = vorlage.cloneNode(true);
+            neu.classList.add('aus-folgeseite');
             seite.after(neu);
+            seiten.push(neu);
             seite = neu;
             ziel = neu.querySelector('.aus-inhalt');
             return ziel;
@@ -86,6 +90,11 @@
             }
             // ein einzelner Block größer als eine Seite bleibt allein auf seiner Seite
         }
+        // Fußzeile: „Seite x von n“
+        seiten.forEach((s, i) => {
+            s.querySelectorAll('[data-seite-nr]').forEach((nr) => { nr.textContent = String(i + 1); });
+            s.querySelectorAll('[data-seiten]').forEach((n) => { n.textContent = String(seiten.length); });
+        });
     };
 
     const alleSeiten = () => document.querySelectorAll('[data-ausschreibung]').forEach(paginieren);

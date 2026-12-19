@@ -114,7 +114,7 @@ final class AusschreibungController extends Controller
     {
         $turnier = $this->freigegeben($schluessel);
         $a = AusschreibungService::einstellungen($turnier);
-        $erlaubt = $art === LogoService::AUSSCHREIBUNG || (isset(LogoService::ARTEN[$art]) && in_array($art, $a['logos'] ?? array_keys(LogoService::ARTEN), true));
+        $erlaubt = $art === LogoService::AUSSCHREIBUNG || (isset(LogoService::ARTEN[$art]) && $a['logo_layout'][$art]['pos'] !== 'aus');
         $bild = $erlaubt ? (new LogoService($this->db))->bild((int) $turnier['id'], $art) : null;
         if ($bild === null) {
             throw new NichtGefunden(t('Bild nicht gefunden.'));
