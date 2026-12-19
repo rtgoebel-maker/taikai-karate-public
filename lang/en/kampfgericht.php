@@ -7,6 +7,15 @@
 return [
     // Funktionen (KampfgerichtService::FUNKTIONEN)
     'Obmann' => 'Panel chief',
+    'Mattenchef' => 'Mat supervisor',
+    'Mattenchefs je Tatami' => 'Mat supervisors per tatami',
+    'Satz Mattenchef' => 'Rate mat supervisor',
+    'Satz Mattenchef (€)' => 'Rate mat supervisor (€)',
+    'Obmann im Wechsel' => 'Panel chief in rotation',
+    'Soll je Tatami: {besetzung}' => 'Target per tatami: {besetzung}',
+    'Zum Beispiel ein Mattenchef und sechs Kampfrichter, die den Obmann im Wechsel stellen – oder ein fester Obmann und fünf Kampfrichter. Bei kleinen Turnieren entsprechend weniger.' => 'For example one mat supervisor and six judges who take turns as panel chief – or a fixed panel chief and five judges. Fewer for small tournaments.',
+    'Obmann im Wechsel (die Kampfrichter übernehmen ihn reihum, kein fester Obmann)' => 'Panel chief in rotation (the judges take turns, no fixed panel chief)',
+    'nur bei festem Obmann' => 'only with a fixed panel chief',
     // 'Kampfrichter' und 'Hauptkampfrichter' stehen schon in durchfuehrung.php (Judges / Chief judge)
 
     // Meldungen (Controller, Service, Konten)
@@ -97,7 +106,6 @@ return [
     'Kampfgericht einrichten (optional)' => 'Set up judging panel (optional)',
     'Plant Kampfrichter und Obleute je Tatami, gibt dem Hauptkampfrichter einen eigenen Zugang und rechnet die Aufwandsentschädigung mit Quittung ab. Danach erscheint „Kampfgericht“ im Menü des Turniers.' => 'Plans judges and panel chiefs per tatami, gives the chief judge their own access and settles the allowance with a receipt. “Judging panel” then appears in the tournament menu.',
     'Kampfgericht einrichten' => 'Set up judging panel',
-    'Soll je Tatami: {obmann} Obmann + {kampfrichter} Kampfrichter' => 'Target per tatami: {obmann} panel chief + {kampfrichter} judges',
     '{n} Personen erfasst' => '{n} people entered',
     '{n} fehlen' => '{n} missing',
     'mehr als Soll' => 'more than target',
@@ -107,7 +115,6 @@ return [
     'Kampfrichter hinzufügen' => 'Add judge',
     'Aus früherem Turnier übernehmen …' => 'Take over from an earlier tournament …',
     'Besetzung je Tatami' => 'Staffing per tatami',
-    'Üblich sind ein Obmann und fünf Kampfrichter je Tatami; bei kleinen Turnieren z. B. ein Obmann und drei Kampfrichter.' => 'Usually one panel chief and five judges per tatami; for small tournaments e.g. one panel chief and three judges.',
     'Besetzung speichern' => 'Save staffing',
     'Ein eigenes Konto, das nur diese Seite sieht: Kampfrichter pflegen und einteilen. Keine Teilnehmer, Ergebnisse oder Abrechnung.' => 'A separate account that only sees this page: maintain and assign judges. No competitors, results or settlement.',
     'Rolle Hauptkampfrichter entziehen?' => 'Revoke chief judge role?',

@@ -4,6 +4,7 @@
  * @var array<string, mixed> $turnier
  * @var array<string, mixed> $person
  * @var list<array{id: int, bezeichnung: string}> $tatamis
+ * @var array<string, string> $funktionen
  */
 $this->layout('layout', ['titel' => t('Kampfrichter bearbeiten'), 'turnier' => $turnier, 'aktiv' => 'kampfgericht']);
 $tid = (int) $turnier['id'];
@@ -13,7 +14,7 @@ $pid = (int) $person['id'];
 <h1><?= e($person['vorname'] . ' ' . $person['nachname']) ?></h1>
 <form method="post" action="<?= e(url("turnier/$tid/kampfgericht/person/$pid")) ?>" class="karte formular">
     <?= csrf_feld() ?>
-    <?= $this->teil('kampfgericht/teil_person', ['person' => $person, 'tatamis' => $tatamis]) ?>
+    <?= $this->teil('kampfgericht/teil_person', ['person' => $person, 'tatamis' => $tatamis, 'funktionen' => $funktionen]) ?>
     <div class="knopfleiste">
         <button class="knopf primaer" type="submit"><?= te('Speichern') ?></button>
         <a class="knopf" href="<?= e(url("turnier/$tid/kampfgericht")) ?>"><?= te('Abbrechen') ?></a>

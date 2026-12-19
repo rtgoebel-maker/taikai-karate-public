@@ -69,7 +69,7 @@ final class TurnierAssistent
         $zahlung = (new RechnungService($this->db))->einstellungen($turnier);
         $coach = $e['coach'] ?? null;
         $pinErlaubt = (int) ($turnier['tisch_pin_erlaubt'] ?? 0) === 1;
-        $logos = (int) $this->db->wert('SELECT COUNT(*) FROM turnier_logo WHERE turnier_id = ?', [$turnierId]);
+        $logos = (int) $this->db->wert('SELECT COUNT(*) FROM turnier_logo WHERE turnier_id = ? AND art <> ?', [$turnierId, \Wettkampf\Turnier\LogoService::AUSSCHREIBUNG]);
         $phase = TurnierPhase::von($turnier);
 
         return [

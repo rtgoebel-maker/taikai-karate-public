@@ -8,12 +8,13 @@ use Wettkampf\Domain\Wertung\Wertung;
 use Wettkampf\Durchfuehrung\AuslosungService;
 use Wettkampf\Durchfuehrung\KlassenAnsicht;
 use Wettkampf\Durchfuehrung\KlassenService;
+use Wettkampf\Durchfuehrung\KlassenVorlagenService;
 use Wettkampf\Meldung\ZuordnungService;
 use Wettkampf\Domain\Alter;
-use Wettkampf\Domain\Klasse\Vorlagen;
 use Wettkampf\Kern\Http\NichtGefunden;
 use Wettkampf\Kern\Http\Request;
 use Wettkampf\Kern\Http\Response;
+use Wettkampf\Kern\Http\Session;
 use Wettkampf\Kern\Http\Controller;
 
 final class KlassenController extends Controller
@@ -58,7 +59,8 @@ final class KlassenController extends Controller
             'ansicht' => $ansicht,
             'tatamis' => $tatamis,
             'vorschlaege' => $service->vorschlaege($id),
-            'vorlagen' => Vorlagen::liste(),
+            'vorlagen' => (new KlassenVorlagenService($this->db))->auswahl(self::benutzerId(), Session::istDemo()),
+            'eigeneVorlagen' => (new KlassenVorlagenService($this->db))->eigene(self::benutzerId(), Session::istDemo(), Session::istAdmin()),
             'aktiv' => 'klassen',
         ]);
     }
@@ -66,10 +68,38 @@ final class KlassenController extends Controller
     public function vorlage(Request $request, int $id): Response
     {
         $this->turnier($id);
-        $anzahl = (new KlassenService($this->db))->vorlageLaden($id, $request->text('vorlage'));
+        $anzahl = (new KlassenService($this->db))->vorlageLaden($id, $request->text('vorlage'), self::benutzerId(), Session::istDemo());
         $zuordnung = (new ZuordnungService($this->db))->alleZuordnen($id);
         $this->erfolg(t('{n} Klassen aus der Vorlage angelegt. {starts} Starts zugeordnet.', ['n' => $anzahl, 'starts' => $zuordnung['starts']]));
         return $this->weiterNach($request, "turnier/$id/klassen");
+    }
+
+    /** Klassen dieses Turniers als eigene Vorlage speichern (für alle Turnierleitungen der Installation). */
+    public function vorlageSpeichern(Request $request, int $id): Response
+    {
+        $this->turnier($id);
+        $ergebnis = (new KlassenVorlagenService($this->db))->speichern($id, $request->text('name'), self::benutzerId(), Session::istDemo());
+        $this->erfolg($ergebnis['ersetzt']
+            ? t('Vorlage aktualisiert: {n} Klassen.', ['n' => $ergebnis['anzahl']])
+            : t('Vorlage gespeichert: {n} Klassen. Sie steht ab sofort bei „Vorlage laden“ zur Auswahl.', ['n' => $ergebnis['anzahl']]));
+        return $this->weiterNach($request, "turnier/$id/klassen");
+    }
+
+    public function vorlageLoeschen(Request $request, int $id): Response
+    {
+        $this->turnier($id);
+        $vorlageId = KlassenVorlagenService::id($request->text('vorlage'));
+        if ($vorlageId === null) {
+            throw new NichtGefunden();
+        }
+        $name = (new KlassenVorlagenService($this->db))->loeschen($vorlageId, self::benutzerId(), Session::istAdmin(), $id);
+        $this->erfolg(t('Vorlage „{name}“ gelöscht.', ['name' => $name]));
+        return $this->weiterNach($request, "turnier/$id/klassen");
+    }
+
+    private static function benutzerId(): int
+    {
+        return (int) (Session::benutzer()['id'] ?? 0);
     }
 
     public function zuordnen(Request $request, int $id): Response

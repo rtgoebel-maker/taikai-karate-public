@@ -10,8 +10,9 @@ use Wettkampf\Kern\Protokoll;
 use Wettkampf\Meldung\AnmeldungService;
 
 /**
- * Kampfgericht eines Turniers (optional): Kampfrichter und Obleute je Tatami, Soll-Besetzung, Aufwandsentschädigung und
- * Quittungen für die Barauszahlung.
+ * Kampfgericht eines Turniers (optional): Mattenchef, Obleute und Kampfrichter je Tatami, Soll-Besetzung, Aufwandsentschädigung
+ * und Quittungen für die Barauszahlung. Obmann wahlweise fest eingeteilt oder „im Wechsel“ (die Kampfrichter übernehmen ihn reihum,
+ * dann gibt es keine Funktion Obmann).
  *
  * Rechte: Hauptkampfrichter und Leitung pflegen Personen und Einteilung; Sätze, Beträge, Auszahlung und Quittungen nur die
  * Leitung (Controller). Die Daten werden online gepflegt (nicht im Turnierpaket für den Hallen-Laptop) und mit der
@@ -19,10 +20,14 @@ use Wettkampf\Meldung\AnmeldungService;
  */
 final class KampfgerichtService
 {
+    public const MATTENCHEF = 'mattenchef';
     public const OBMANN = 'obmann';
     public const KAMPFRICHTER = 'kampfrichter';
-    /** @var array<string, string> Funktion => Bezeichnung (übersetzbar) */
-    public const FUNKTIONEN = [self::OBMANN => 'Obmann', self::KAMPFRICHTER => 'Kampfrichter'];
+    /** @var array<string, string> Funktion => Bezeichnung (übersetzbar), in der Reihenfolge der Anzeige */
+    public const FUNKTIONEN = [self::MATTENCHEF => 'Mattenchef', self::OBMANN => 'Obmann', self::KAMPFRICHTER => 'Kampfrichter'];
+
+    /** Besetzung eines neu eingerichteten Kampfgerichts: 1 Mattenchef + 6 Kampfrichter, Obmann im Wechsel. */
+    private const NEU = ['soll_mattenchef' => 1, 'soll_obmann' => 0, 'soll_kampfrichter' => 6, 'obmann_wechsel' => 1];
 
     /** Obergrenzen gegen Tippfehler (je Tatami bzw. Betrag). */
     public const MAX_SOLL = 20;
@@ -36,22 +41,29 @@ final class KampfgerichtService
     /**
      * Einstellungen; ohne eingerichtetes Kampfgericht die Standardwerte mit aktiv = false.
      *
-     * @return array{aktiv: bool, soll_obmann: int, soll_kampfrichter: int, satz_obmann_cent: int, satz_kampfrichter_cent: int,
-     *     zahlstelle: string, quittung_text: string, quittung_praefix: string, quittung_zaehler: int}
+     * @return array{aktiv: bool, obmann_wechsel: bool, soll_mattenchef: int, soll_obmann: int, soll_kampfrichter: int, satz_mattenchef_cent: int,
+     *     satz_obmann_cent: int, satz_kampfrichter_cent: int, zahlstelle: string, quittung_text: string, quittung_praefix: string,
+     *     quittung_zaehler: int, funktionen: array<string, string>}
      */
     public function einstellungen(int $turnierId): array
     {
         $e = $this->db->eine('SELECT * FROM kampfgericht WHERE turnier_id = ?', [$turnierId]);
+        $wechsel = (int) ($e['obmann_wechsel'] ?? self::NEU['obmann_wechsel']) === 1;
         return [
             'aktiv' => $e !== null && (int) $e['aktiv'] === 1,
-            'soll_obmann' => (int) ($e['soll_obmann'] ?? 1),
-            'soll_kampfrichter' => (int) ($e['soll_kampfrichter'] ?? 5),
+            'obmann_wechsel' => $wechsel,
+            'soll_mattenchef' => (int) ($e['soll_mattenchef'] ?? self::NEU['soll_mattenchef']),
+            'soll_obmann' => $wechsel ? 0 : (int) ($e['soll_obmann'] ?? self::NEU['soll_obmann']),
+            'soll_kampfrichter' => (int) ($e['soll_kampfrichter'] ?? self::NEU['soll_kampfrichter']),
+            'satz_mattenchef_cent' => (int) ($e['satz_mattenchef_cent'] ?? 0),
             'satz_obmann_cent' => (int) ($e['satz_obmann_cent'] ?? 0),
             'satz_kampfrichter_cent' => (int) ($e['satz_kampfrichter_cent'] ?? 0),
             'zahlstelle' => (string) ($e['zahlstelle'] ?? ''),
             'quittung_text' => (string) ($e['quittung_text'] ?? ''),
             'quittung_praefix' => (string) ($e['quittung_praefix'] ?? 'KR'),
             'quittung_zaehler' => (int) ($e['quittung_zaehler'] ?? 0),
+            // wählbare Funktionen: im Wechsel gibt es keinen festen Obmann
+            'funktionen' => $wechsel ? array_diff_key(self::FUNKTIONEN, [self::OBMANN => true]) : self::FUNKTIONEN,
         ];
     }
 
@@ -66,15 +78,20 @@ final class KampfgerichtService
     /**
      * Soll-Besetzung je Tatami (Hauptkampfrichter und Leitung).
      *
-     * @param array<string, mixed> $daten soll_obmann, soll_kampfrichter
+     * @param array<string, mixed> $daten soll_mattenchef, soll_obmann, soll_kampfrichter, obmann_wechsel
      */
     public function sollSpeichern(int $turnierId, array $daten): void
     {
-        $obmann = self::anzahl($daten['soll_obmann'] ?? '', t('Obleute je Tatami'));
-        $kampfrichter = self::anzahl($daten['soll_kampfrichter'] ?? '', t('Kampfrichter je Tatami'));
+        $wechsel = ($daten['obmann_wechsel'] ?? '') === '1';
+        $werte = [
+            'obmann_wechsel' => $wechsel ? 1 : 0,
+            'soll_mattenchef' => self::anzahl($daten['soll_mattenchef'] ?? '', t('Mattenchefs je Tatami')),
+            'soll_obmann' => $wechsel ? 0 : self::anzahl($daten['soll_obmann'] ?? '', t('Obleute je Tatami')),
+            'soll_kampfrichter' => self::anzahl($daten['soll_kampfrichter'] ?? '', t('Kampfrichter je Tatami')),
+        ];
         $this->zeileSicherstellen($turnierId);
-        $this->db->update('kampfgericht', ['soll_obmann' => $obmann, 'soll_kampfrichter' => $kampfrichter], ['turnier_id' => $turnierId]);
-        $this->protokoll($turnierId, 'kampfgericht', $turnierId, 'besetzung_geaendert', ['obmann' => $obmann, 'kampfrichter' => $kampfrichter]);
+        $this->db->update('kampfgericht', $werte, ['turnier_id' => $turnierId]);
+        $this->protokoll($turnierId, 'kampfgericht', $turnierId, 'besetzung_geaendert', $werte);
     }
 
     /**
@@ -89,6 +106,7 @@ final class KampfgerichtService
             throw new FachFehler(t('Das Kürzel der Quittungsnummern darf nur Buchstaben, Ziffern und Bindestriche enthalten (höchstens 20 Zeichen).'));
         }
         $werte = [
+            'satz_mattenchef_cent' => self::betrag($daten['satz_mattenchef'] ?? '', t('Satz Mattenchef')),
             'satz_obmann_cent' => self::betrag($daten['satz_obmann'] ?? '', t('Satz Obmann')),
             'satz_kampfrichter_cent' => self::betrag($daten['satz_kampfrichter'] ?? '', t('Satz Kampfrichter')),
             'zahlstelle' => self::text($daten['zahlstelle'] ?? '', 600),
@@ -98,7 +116,7 @@ final class KampfgerichtService
         $this->zeileSicherstellen($turnierId);
         $this->db->update('kampfgericht', $werte, ['turnier_id' => $turnierId]);
         $this->protokoll($turnierId, 'kampfgericht', $turnierId, 'abrechnung_geaendert', [
-            'satz_obmann_cent' => $werte['satz_obmann_cent'], 'satz_kampfrichter_cent' => $werte['satz_kampfrichter_cent'],
+            'satz_mattenchef_cent' => $werte['satz_mattenchef_cent'], 'satz_obmann_cent' => $werte['satz_obmann_cent'], 'satz_kampfrichter_cent' => $werte['satz_kampfrichter_cent'],
         ]);
     }
 
@@ -113,8 +131,9 @@ final class KampfgerichtService
         $liste = [];
         foreach ($this->db->alle(
             'SELECT k.*, t.nummer AS tatami_nummer, t.bezeichnung AS tatami FROM kampfrichter k LEFT JOIN tatami t ON t.id = k.tatami_id
-              WHERE k.turnier_id = ? ORDER BY CASE WHEN t.nummer IS NULL THEN 1 ELSE 0 END, t.nummer, CASE WHEN k.funktion = ? THEN 0 ELSE 1 END, k.nachname, k.vorname, k.id',
-            [$turnierId, self::OBMANN],
+              WHERE k.turnier_id = ? ORDER BY CASE WHEN t.nummer IS NULL THEN 1 ELSE 0 END, t.nummer,
+                    CASE k.funktion WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END, k.nachname, k.vorname, k.id',
+            [$turnierId, self::MATTENCHEF, self::OBMANN],
         ) as $k) {
             $liste[] = $k + self::betraege($k, $e);
         }
@@ -125,28 +144,34 @@ final class KampfgerichtService
      * Entschädigung, Fahrtkosten und Summe einer Person.
      *
      * @param array<string, mixed> $k Zeile kampfrichter
-     * @param array{satz_obmann_cent: int, satz_kampfrichter_cent: int} $e
+     * @param array{satz_mattenchef_cent: int, satz_obmann_cent: int, satz_kampfrichter_cent: int} $e
      * @return array{entschaedigung_cent: int, eigener_betrag: bool, summe_cent: int}
      */
     public static function betraege(array $k, array $e): array
     {
         $eigener = $k['betrag_cent'] !== null;
-        $satz = $k['funktion'] === self::OBMANN ? $e['satz_obmann_cent'] : $e['satz_kampfrichter_cent'];
+        $satz = match ($k['funktion']) {
+            self::MATTENCHEF => $e['satz_mattenchef_cent'],
+            self::OBMANN => $e['satz_obmann_cent'],
+            default => $e['satz_kampfrichter_cent'],
+        };
         $entschaedigung = $eigener ? (int) $k['betrag_cent'] : $satz;
         return ['entschaedigung_cent' => $entschaedigung, 'eigener_betrag' => $eigener, 'summe_cent' => $entschaedigung + (int) $k['fahrtkosten_cent']];
     }
 
     /**
-     * Einteilung je Tatami mit Soll/Ist.
+     * Einteilung je Tatami mit Soll/Ist je Funktion. 'gruppen' enthält die wählbaren Funktionen und zusätzlich jede, in der
+     * jemand eingeteilt ist (z. B. ein Obmann nach dem Umstellen auf „im Wechsel“).
      *
-     * @return array{tatamis: list<array{id: int, nummer: int, bezeichnung: string, obleute: list<array<string, mixed>>, kampfrichter: list<array<string, mixed>>, fehlt_obmann: int, fehlt_kampfrichter: int}>, frei: list<array<string, mixed>>}
+     * @return array{tatamis: list<array{id: int, nummer: int, bezeichnung: string, gruppen: array<string, list<array<string, mixed>>>, soll: array<string, int>, fehlt: int, mehr: bool}>, frei: list<array<string, mixed>>}
      */
     public function einteilung(int $turnierId): array
     {
         $e = $this->einstellungen($turnierId);
         $tatamis = [];
         foreach ($this->db->alle('SELECT id, nummer, bezeichnung FROM tatami WHERE turnier_id = ? ORDER BY nummer', [$turnierId]) as $t) {
-            $tatamis[(int) $t['id']] = ['id' => (int) $t['id'], 'nummer' => (int) $t['nummer'], 'bezeichnung' => (string) $t['bezeichnung'], 'obleute' => [], 'kampfrichter' => []];
+            $tatamis[(int) $t['id']] = ['id' => (int) $t['id'], 'nummer' => (int) $t['nummer'], 'bezeichnung' => (string) $t['bezeichnung'],
+                'gruppen' => array_map(static fn() => [], $e['funktionen'])];
         }
         $frei = [];
         foreach ($this->personen($turnierId) as $k) {
@@ -154,12 +179,22 @@ final class KampfgerichtService
             if ($tid === null || !isset($tatamis[$tid])) {
                 $frei[] = $k;
             } else {
-                $tatamis[$tid][$k['funktion'] === self::OBMANN ? 'obleute' : 'kampfrichter'][] = $k;
+                $tatamis[$tid]['gruppen'][(string) $k['funktion']][] = $k;
             }
         }
+        $soll = [];
+        foreach (array_keys(self::FUNKTIONEN) as $f) {
+            $soll[$f] = $e['soll_' . $f];
+        }
         foreach ($tatamis as &$t) {
-            $t['fehlt_obmann'] = $e['soll_obmann'] - count($t['obleute']);
-            $t['fehlt_kampfrichter'] = $e['soll_kampfrichter'] - count($t['kampfrichter']);
+            $t['gruppen'] = array_intersect_key(array_merge(self::FUNKTIONEN, $t['gruppen']), $t['gruppen']); // feste Reihenfolge
+            $t['soll'] = array_intersect_key($soll, $t['gruppen']);
+            $t['fehlt'] = 0;
+            $t['mehr'] = false;
+            foreach ($t['gruppen'] as $f => $liste) {
+                $t['fehlt'] += max(0, $soll[$f] - count($liste));
+                $t['mehr'] = $t['mehr'] || count($liste) > $soll[$f];
+            }
         }
         unset($t);
         return ['tatamis' => array_values($tatamis), 'frei' => $frei];
@@ -386,10 +421,14 @@ final class KampfgerichtService
     /** @return array{tatami_id: int|null, funktion: string} */
     private function einsatz(int $turnierId, string $einsatz): array
     {
-        if ($einsatz === '' || $einsatz === 'frei:' . self::OBMANN || $einsatz === 'frei:' . self::KAMPFRICHTER) {
-            return ['tatami_id' => null, 'funktion' => $einsatz === 'frei:' . self::OBMANN ? self::OBMANN : self::KAMPFRICHTER];
+        $funktionen = implode('|', array_keys(self::FUNKTIONEN));
+        if ($einsatz === '') {
+            return ['tatami_id' => null, 'funktion' => self::KAMPFRICHTER];
         }
-        if (!preg_match('/^(\d+):(' . self::OBMANN . '|' . self::KAMPFRICHTER . ')$/', $einsatz, $m)) {
+        if (preg_match('/^frei:(' . $funktionen . ')$/', $einsatz, $m)) {
+            return ['tatami_id' => null, 'funktion' => $m[1]];
+        }
+        if (!preg_match('/^(\d+):(' . $funktionen . ')$/', $einsatz, $m)) {
             throw new FachFehler(t('Ungültige Einteilung.'));
         }
         // Tatami muss zum Turnier gehören (OWASP A01: keine fremden IDs)
@@ -412,7 +451,7 @@ final class KampfgerichtService
     private function zeileSicherstellen(int $turnierId): void
     {
         if ($this->db->wert('SELECT turnier_id FROM kampfgericht WHERE turnier_id = ?', [$turnierId]) === null) {
-            $this->db->insert('kampfgericht', ['turnier_id' => $turnierId, 'aktiv' => 1]);
+            $this->db->insert('kampfgericht', ['turnier_id' => $turnierId, 'aktiv' => 1] + self::NEU);
         }
     }
 

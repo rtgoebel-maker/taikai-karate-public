@@ -55,6 +55,8 @@ return static function (Router $r): void {
     $r->get('/turnier/{id}/klassen', [KlassenController::class, 'index'], 'turnier');
     $r->post('/turnier/{id}/klassen', [KlassenController::class, 'speichern'], 'turnier');
     $r->post('/turnier/{id}/klassen/vorlage', [KlassenController::class, 'vorlage'], 'turnier');
+    $r->post('/turnier/{id}/klassen/vorlage/speichern', [KlassenController::class, 'vorlageSpeichern'], 'turnier');
+    $r->post('/turnier/{id}/klassen/vorlage/loeschen', [KlassenController::class, 'vorlageLoeschen'], 'turnier');
     $r->post('/turnier/{id}/klassen/zuordnen', [KlassenController::class, 'zuordnen'], 'turnier');
     $r->post('/turnier/{id}/klassen/zusammenlegen', [KlassenController::class, 'zusammenlegen'], 'turnier');
     $r->get('/turnier/{id}/klasse/neu', [KlassenController::class, 'neu'], 'turnier');

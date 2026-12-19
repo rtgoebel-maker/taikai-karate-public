@@ -4,7 +4,7 @@
  * Ohne Kontaktdaten und Beträge – nur Name, Verein, Lizenz.
  *
  * @var array<string, mixed> $turnier
- * @var array{soll_obmann: int, soll_kampfrichter: int} $einstellungen
+ * @var array{obmann_wechsel: bool} $einstellungen
  * @var array{tatamis: list<array<string, mixed>>, frei: list<array<string, mixed>>} $einteilung
  */
 $this->layout('druck/layout', [
@@ -22,17 +22,16 @@ $zeilen = static function (array $liste, int $soll): array {
 ?>
 <div class="blatt">
     <h1><?= te('Kampfgericht') ?> · <?= e($turnier['name']) ?></h1>
-    <p><?= e(datum_de($turnier['datum'])) ?><?= $turnier['ort'] ? ' · ' . e($turnier['ort']) : '' ?></p>
+    <p><?= e(datum_de($turnier['datum'])) ?><?= $turnier['ort'] ? ' · ' . e($turnier['ort']) : '' ?><?= $einstellungen['obmann_wechsel'] ? ' · ' . te('Obmann im Wechsel') : '' ?></p>
     <?php foreach ($einteilung['tatamis'] as $t): ?>
         <h2><?= e($t['bezeichnung']) ?></h2>
         <table>
             <thead><tr><th><?= te('Funktion') ?></th><th><?= te('Name') ?></th><th><?= te('Verein') ?></th><th><?= te('Lizenz / Qualifikation') ?></th></tr></thead>
             <tbody>
-            <?php foreach ($zeilen($t['obleute'], $einstellungen['soll_obmann']) as $k): ?>
-                <tr><td><?= te('Obmann') ?></td><td><?= $k ? e($k['nachname'] . ', ' . $k['vorname']) : '' ?></td><td><?= $k ? e($k['verein']) : '' ?></td><td><?= $k ? e($k['lizenz']) : '' ?></td></tr>
-            <?php endforeach; ?>
-            <?php foreach ($zeilen($t['kampfrichter'], $einstellungen['soll_kampfrichter']) as $k): ?>
-                <tr><td><?= te('Kampfrichter') ?></td><td><?= $k ? e($k['nachname'] . ', ' . $k['vorname']) : '' ?></td><td><?= $k ? e($k['verein']) : '' ?></td><td><?= $k ? e($k['lizenz']) : '' ?></td></tr>
+            <?php foreach ($t['gruppen'] as $f => $liste): ?>
+                <?php foreach ($zeilen($liste, $t['soll'][$f]) as $k): ?>
+                    <tr><td><?= e(t(\Wettkampf\Kampfgericht\KampfgerichtService::FUNKTIONEN[$f])) ?></td><td><?= $k ? e($k['nachname'] . ', ' . $k['vorname']) : '' ?></td><td><?= $k ? e($k['verein']) : '' ?></td><td><?= $k ? e($k['lizenz']) : '' ?></td></tr>
+                <?php endforeach; ?>
             <?php endforeach; ?>
             </tbody>
         </table>

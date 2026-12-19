@@ -27,6 +27,9 @@ final class LogoService
     ];
     /** Eigenes Hintergrundbild der Urkunde (ersetzt Rahmen und Wasserzeichen). */
     public const HINTERGRUND = ['hintergrund' => 'Hintergrundbild der Urkunde'];
+    /** Hintergrundbild der Ausschreibung (wird blass gezeigt) */
+    public const AUSSCHREIBUNG = 'ausschreibung_hintergrund';
+    public const AUSSCHREIBUNG_HINTERGRUND = [self::AUSSCHREIBUNG => 'Hintergrundbild der Ausschreibung'];
     public const MAX_BYTES = 2 * 1024 * 1024;
     /** Hintergrund: ein ganzes A4-Bild darf größer sein. */
     public const MAX_BYTES_HINTERGRUND = 5 * 1024 * 1024;
@@ -37,7 +40,7 @@ final class LogoService
     /** Speichert (bzw. ersetzt) ein Logo aus einer hochgeladenen Datei. */
     public function speichern(int $turnierId, string $art, string $pfad): void
     {
-        $name = (self::ARTEN + self::UNTERSCHRIFTEN + self::HINTERGRUND)[$art] ?? throw new FachFehler(t('Unbekannte Logo-Art.'));
+        $name = (self::ARTEN + self::UNTERSCHRIFTEN + self::HINTERGRUND + self::AUSSCHREIBUNG_HINTERGRUND)[$art] ?? throw new FachFehler(t('Unbekannte Logo-Art.'));
         $max = self::maxBytes($art);
         $groesse = is_file($pfad) ? (int) filesize($pfad) : 0;
         if ($groesse === 0) {
@@ -66,7 +69,7 @@ final class LogoService
 
     public static function maxBytes(string $art): int
     {
-        return isset(self::HINTERGRUND[$art]) ? self::MAX_BYTES_HINTERGRUND : self::MAX_BYTES;
+        return isset(self::HINTERGRUND[$art]) || isset(self::AUSSCHREIBUNG_HINTERGRUND[$art]) ? self::MAX_BYTES_HINTERGRUND : self::MAX_BYTES;
     }
 
     public function entfernen(int $turnierId, string $art): void

@@ -484,6 +484,9 @@ final class AnmeldungController extends Controller
                 : url('melden/' . $service->anmeldeSchluessel((int) $turnier['id'])),
             'einladungAngebot' => $bearbeitbar && Einladungen::angeboten($turnier),
             'datenschutzLink' => url('melden/' . $service->anmeldeSchluessel((int) $turnier['id']) . '/datenschutz'),
+            // Ausschreibung (Modul Ausschreibung) nur verlinken, wenn die Leitung sie freigegeben hat
+            'ausschreibungLink' => !empty(((json_decode((string) ($turnier['einstellungen'] ?? ''), true) ?: [])['ausschreibung'] ?? [])['oeffentlich'] ?? false)
+                ? url('melden/' . $service->anmeldeSchluessel((int) $turnier['id']) . '/ausschreibung') : null,
             'botschutz' => $bearbeitbar ? $this->app->botSchutz()->felder('anmeldung') : '',
             'bindungHinweis' => $anmeldung === null ? $this->bindungHinweis((int) $turnier['id']) : null,
             'kontoBis' => $bearbeitbar ? $this->kontoMoeglich($turnier, $anmeldung) : null,

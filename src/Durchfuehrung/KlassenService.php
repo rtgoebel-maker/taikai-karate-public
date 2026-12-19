@@ -29,21 +29,29 @@ final class KlassenService
         $this->protokoll = new Protokoll($db);
     }
 
-    /** @return int Anzahl angelegter Klassen (vorhandene Codes werden übersprungen) */
-    public function vorlageLaden(int $turnierId, string $vorlage): int
+    /**
+     * Eingebaute oder eigene Vorlage laden ('eigen:<id>', nur wenn für diesen Benutzer sichtbar).
+     *
+     * @return int Anzahl angelegter Klassen (vorhandene Codes werden übersprungen)
+     */
+    public function vorlageLaden(int $turnierId, string $vorlage, int $benutzerId = 0, bool $demo = false): int
     {
-        if (!isset(Vorlagen::liste()[$vorlage])) {
+        if (KlassenVorlagenService::istEigene($vorlage)) {
+            $klassen = (new KlassenVorlagenService($this->db))->laden($vorlage, $benutzerId, $demo);
+        } elseif (isset(Vorlagen::liste()[$vorlage])) {
+            $klassen = Vorlagen::laden($vorlage);
+        } else {
             throw new FachFehler(t('Bitte eine Vorlage auswählen.'));
         }
-        return $this->db->transaktion(function () use ($turnierId, $vorlage) {
+        return $this->db->transaktion(function () use ($turnierId, $vorlage, $klassen) {
             $vorhanden = array_flip($this->db->spalte('SELECT code FROM klasse WHERE turnier_id = ?', [$turnierId]));
             $basis = (int) $this->db->wert('SELECT MAX(sortierung) FROM klasse WHERE turnier_id = ?', [$turnierId]);
             $anzahl = 0;
-            foreach (Vorlagen::laden($vorlage) as $daten) {
-                if (isset($vorhanden[$daten['code']])) {
+            foreach ($klassen as $daten) {
+                if (!isset($daten['code']) || isset($vorhanden[(string) $daten['code']])) {
                     continue;
                 }
-                $daten['sortierung'] = $basis + $daten['sortierung'];
+                $daten['sortierung'] = $basis + (int) ($daten['sortierung'] ?? 0);
                 $this->klasseSpeichern($turnierId, $daten);
                 $anzahl++;
             }

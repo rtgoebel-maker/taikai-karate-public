@@ -3,6 +3,7 @@
  * Öffentliche Anmeldung eines Dojos: neu, per Bearbeitungscode ändern oder
  * (nach Freigabe/Meldeschluss) schreibgeschützt ansehen.
  * @var string $datenschutzLink Datenschutzhinweise des Turniers
+ * @var string|null $ausschreibungLink veröffentlichte Ausschreibung
  * @var bool $einladungAngebot freiwillige Einwilligung in Einladungen anbieten
  * @var array<string, mixed> $turnier
  * @var array<string, mixed>|null $anmeldung
@@ -53,6 +54,7 @@ $zeit = static fn (string $z): string => datum_de($z) . date(' H:i', (int) strto
         ? te('{name} am {datum} in {ort}', ['name' => $turnier['name'], 'datum' => datum_de($turnier['datum']), 'ort' => $turnier['ort']])
         : te('{name} am {datum}', ['name' => $turnier['name'], 'datum' => datum_de($turnier['datum'])]) ?>
     <?= $turnier['meldeschluss'] ? th(' · Meldeschluss <strong>{datum}</strong>', ['datum' => datum_de($turnier['meldeschluss'])]) : '' ?>
+    <?php if (!empty($ausschreibungLink)): ?> · <a href="<?= e($ausschreibungLink) ?>" target="_blank" rel="noopener"><?= te('Ausschreibung ↗') ?></a><?php endif; ?>
 </p>
 
 <section class="karte startgeld">

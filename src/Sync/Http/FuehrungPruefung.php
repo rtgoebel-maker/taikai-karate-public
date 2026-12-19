@@ -32,6 +32,9 @@ final class FuehrungPruefung implements MiddlewareInterface
         '/coach/turnier/{id}/antraege',
         '/turnier/{id}/halle/zuruecknehmen',
         '/turnier/{id}/halle/loeschen', // Laptop löscht ein Turnier, das er nicht mehr führt (prüft der Dienst)
+        // Eigene Klassen-Vorlagen sind installationsweit und ändern das Turnier nicht
+        '/turnier/{id}/klassen/vorlage/speichern',
+        '/turnier/{id}/klassen/vorlage/loeschen',
         // Kampfgericht: wird online gepflegt, nicht an den Hallen-Laptop übergeben (Kampfrichter, Abrechnung, Quittungen)
         '/turnier/{id}/kampfgericht/einschalten',
         '/turnier/{id}/kampfgericht/soll',

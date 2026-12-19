@@ -59,7 +59,7 @@ final class App
      * Fachliche Module (src/<Modul>/, je mit routen.php). Die Reihenfolge der Routen ist für
      * Slim unerheblich, solange sich Muster nicht überdecken – geprüft in AppTest.
      */
-    public const MODULE = ['Identitaet', 'Oeffentlich', 'Meldung', 'Durchfuehrung', 'Kommunikation', 'Turnier', 'Ausgaben', 'Betrieb', 'Sync', 'Datenschutz', 'Kampfgericht'];
+    public const MODULE = ['Identitaet', 'Oeffentlich', 'Meldung', 'Durchfuehrung', 'Kommunikation', 'Turnier', 'Ausgaben', 'Betrieb', 'Sync', 'Datenschutz', 'Kampfgericht', 'Ausschreibung'];
 
     public readonly Router $router;
     public readonly View $view;

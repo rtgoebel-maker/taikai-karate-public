@@ -84,6 +84,15 @@ $tid = $turnier['id'];
     </section>
 
     <section class="karte">
+        <h2><?= te('Ausschreibung') ?></h2>
+        <p class="hilfe"><?= te('Aus den Turnierangaben und Klassen erzeugt; Texte, Abschnitte, Logos, Hintergrundbild und Farben anpassbar. Auf Wunsch öffentlich über den Anmeldelink.') ?></p>
+        <div class="knopf-stapel">
+            <a class="knopf" href="<?= e(url("turnier/$tid/druck/ausschreibung")) ?>" target="_blank">📄 <?= te('Ausschreibung drucken / als PDF') ?></a>
+            <a class="knopf" href="<?= e(url("turnier/$tid/ausschreibung")) ?>">✏️ <?= te('Ausschreibung bearbeiten …') ?></a>
+        </div>
+    </section>
+
+    <section class="karte">
         <h2><?= te('Handouts') ?></h2>
         <p class="hilfe"><?= te('Kurzanleitungen mit Bildern – mit „Falsch eingegeben – was tun?“ – und der Flyer zum Weitergeben.') ?></p>
         <div class="knopf-stapel">

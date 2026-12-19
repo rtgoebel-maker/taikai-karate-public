@@ -3,7 +3,7 @@
  * Abrechnung des Kampfgerichts (nur Leitung): Sätze je Funktion, eigener Betrag und Fahrtkosten je Person, Auszahlung, Quittungen.
  *
  * @var array<string, mixed> $turnier
- * @var array{satz_obmann_cent: int, satz_kampfrichter_cent: int, zahlstelle: string, quittung_text: string, quittung_praefix: string} $einstellungen
+ * @var array{satz_mattenchef_cent: int, satz_obmann_cent: int, obmann_wechsel: bool, satz_kampfrichter_cent: int, zahlstelle: string, quittung_text: string, quittung_praefix: string} $einstellungen
  * @var list<array<string, mixed>> $personen
  * @var array{gesamt: int, ausgezahlt: int, offen: int, anzahl: int, anzahl_ausgezahlt: int} $summen
  */
@@ -30,7 +30,12 @@ $eingabe = static fn(int $cent): string => $cent === 0 ? '' : number_format($cen
     <?= csrf_feld() ?>
     <h2><?= te('Sätze und Quittung') ?></h2>
     <div class="zeile">
-        <label><?= te('Satz Obmann (€)') ?> <input name="satz_obmann" inputmode="decimal" maxlength="10" value="<?= e($eingabe($e['satz_obmann_cent'])) ?>" placeholder="0,00"></label>
+        <label><?= te('Satz Mattenchef (€)') ?> <input name="satz_mattenchef" inputmode="decimal" maxlength="10" value="<?= e($eingabe($e['satz_mattenchef_cent'])) ?>" placeholder="0,00"></label>
+        <?php if (!$e['obmann_wechsel'] || $e['satz_obmann_cent'] > 0): ?>
+            <label><?= te('Satz Obmann (€)') ?> <input name="satz_obmann" inputmode="decimal" maxlength="10" value="<?= e($eingabe($e['satz_obmann_cent'])) ?>" placeholder="0,00"></label>
+        <?php else: ?>
+            <input type="hidden" name="satz_obmann" value="">
+        <?php endif; ?>
         <label><?= te('Satz Kampfrichter (€)') ?> <input name="satz_kampfrichter" inputmode="decimal" maxlength="10" value="<?= e($eingabe($e['satz_kampfrichter_cent'])) ?>" placeholder="0,00"></label>
         <label><?= te('Kürzel der Quittungsnummern') ?> <input name="quittung_praefix" required maxlength="20" pattern="[A-Za-z0-9-]{1,20}" value="<?= e($e['quittung_praefix']) ?>"></label>
     </div>

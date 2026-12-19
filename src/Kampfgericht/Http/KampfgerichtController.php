@@ -86,6 +86,7 @@ final class KampfgerichtController extends Controller
             'turnier' => $turnier,
             'person' => $dienst->person($id, $pid),
             'tatamis' => $dienst->einteilung($id)['tatamis'],
+            'funktionen' => $dienst->einstellungen($id)['funktionen'],
             'aktiv' => 'kampfgericht',
         ]);
     }

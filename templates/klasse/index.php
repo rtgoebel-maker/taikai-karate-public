@@ -9,6 +9,7 @@
  * @var array<int, string> $tatamis Klasse → Tatami-Nummern
  * @var array<int, list<array<string, mixed>>> $vorschlaege
  * @var array<string, string> $vorlagen
+ * @var list<array{id: int, name: string, anzahl: int, erstellt_am: string, meine: bool, loeschbar: bool}> $eigeneVorlagen
  */
 use Wettkampf\Durchfuehrung\KlassenService;
 use Wettkampf\Domain\Graduierung;
@@ -68,6 +69,45 @@ $bereich = static fn (array $k) => $alterKurz($k)
         <button class="knopf" type="submit"><?= te('Vorlage laden') ?></button>
     </form>
 </div>
+
+<?php if ($alle > 0 || $eigeneVorlagen): ?>
+    <details class="karte">
+        <summary><?= te('Als Vorlage speichern / eigene Vorlagen') ?></summary>
+        <?php if ($alle > 0): ?>
+            <form method="post" action="<?= e(url("turnier/$tid/klassen/vorlage/speichern")) ?>" class="formular">
+                <?= csrf_feld() ?>
+                <p class="hilfe"><?= te('Speichert alle {n} Klassen dieses Turniers mit Alter, Graduierung, Modus, Wertung und Kata-Regeln als Vorlage. Sie steht danach allen Turnierleitungen dieser Installation unter „Vorlage laden“ zur Verfügung – ohne Teilnehmer. Gleicher Name einer eigenen Vorlage überschreibt sie.', ['n' => $alle]) ?></p>
+                <div class="zeile">
+                    <label><?= te('Name der Vorlage') ?> <input name="name" required maxlength="<?= \Wettkampf\Durchfuehrung\KlassenVorlagenService::MAX_NAME ?>" value="<?= e($turnier['name']) ?>"></label>
+                </div>
+                <div><button class="knopf" type="submit"><?= te('Als Vorlage speichern') ?></button></div>
+            </form>
+        <?php endif; ?>
+        <?php if ($eigeneVorlagen): ?>
+            <h3><?= te('Eigene Vorlagen') ?></h3>
+            <table class="tabelle">
+                <thead><tr><th><?= te('Name') ?></th><th><?= te('Klassen') ?></th><th><?= te('Gespeichert') ?></th><th></th></tr></thead>
+                <tbody>
+                <?php foreach ($eigeneVorlagen as $v): ?>
+                    <tr>
+                        <td><?= e($v['name']) ?><?= $v['meine'] ? ' <span class="tag">' . te('meine') . '</span>' : '' ?></td>
+                        <td><?= $v['anzahl'] ?></td>
+                        <td><?= e(datum_de(substr($v['erstellt_am'], 0, 10))) ?></td>
+                        <td>
+                            <?php if ($v['loeschbar']): ?>
+                                <form method="post" action="<?= e(url("turnier/$tid/klassen/vorlage/loeschen")) ?>" data-bestaetigen="<?= te('Vorlage „{name}“ löschen? Bereits angelegte Klassen bleiben unverändert.', ['name' => $v['name']]) ?>">
+                                    <?= csrf_feld() ?><input type="hidden" name="vorlage" value="<?= e(\Wettkampf\Durchfuehrung\KlassenVorlagenService::PRAEFIX . $v['id']) ?>">
+                                    <button class="knopf klein gefahr" type="submit"><?= te('Löschen') ?></button>
+                                </form>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+    </details>
+<?php endif; ?>
 
 <?php if (!$klassen): ?>
     <div class="karte leer"><p><?= te('Noch keine Klassen. Am schnellsten: eine Vorlage laden und anschließend anpassen.') ?></p></div>

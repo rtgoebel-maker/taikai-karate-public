@@ -4,7 +4,7 @@
  * Für die Leitung zusätzlich: Einschalten, Hauptkampfrichter, Link zur Abrechnung.
  *
  * @var array<string, mixed> $turnier
- * @var array{aktiv: bool, soll_obmann: int, soll_kampfrichter: int} $einstellungen
+ * @var array{aktiv: bool, obmann_wechsel: bool, soll_mattenchef: int, soll_obmann: int, soll_kampfrichter: int, funktionen: array<string, string>} $einstellungen
  * @var array{tatamis: list<array<string, mixed>>, frei: list<array<string, mixed>>} $einteilung
  * @var bool $leitet
  * @var list<array<string, mixed>> $hauptkampfrichter
@@ -18,8 +18,8 @@ $this->layout('layout', ['titel' => t('Kampfgericht'), 'turnier' => $turnier, 'a
 $tid = (int) $turnier['id'];
 $e = $einstellungen;
 $tatamis = $einteilung['tatamis'];
-$anzahl = count($einteilung['frei']) + array_sum(array_map(static fn(array $t) => count($t['obleute']) + count($t['kampfrichter']), $tatamis));
-$person = function (array $k) use ($tid, $tatamis): string {
+$anzahl = count($einteilung['frei']) + array_sum(array_map(static fn(array $t) => array_sum(array_map('count', $t['gruppen'])), $tatamis));
+$person = function (array $k) use ($tid, $tatamis, $e): string {
     ob_start(); ?>
     <li>
         <a href="<?= e(url("turnier/$tid/kampfgericht/person/{$k['id']}")) ?>"><strong><?= e($k['nachname']) ?>, <?= e($k['vorname']) ?></strong></a>
@@ -27,7 +27,7 @@ $person = function (array $k) use ($tid, $tatamis): string {
         <?= $k['lizenz'] !== '' ? '<span class="tag">' . e($k['lizenz']) . '</span>' : '' ?>
         <form method="post" action="<?= e(url("turnier/$tid/kampfgericht/person/{$k['id']}/einteilen")) ?>" class="zeile-knopf">
             <?= csrf_feld() ?>
-            <?= $this->teil('kampfgericht/teil_einsatz', ['tatamis' => $tatamis, 'tatamiId' => $k['tatami_id'] === null ? null : (int) $k['tatami_id'], 'funktion' => (string) $k['funktion'], 'auto' => true]) ?>
+            <?= $this->teil('kampfgericht/teil_einsatz', ['tatamis' => $tatamis, 'tatamiId' => $k['tatami_id'] === null ? null : (int) $k['tatami_id'], 'funktion' => (string) $k['funktion'], 'funktionen' => $e['funktionen'], 'auto' => true]) ?>
             <button class="knopf klein" type="submit"><?= te('Einteilen') ?></button>
         </form>
     </li>
@@ -56,7 +56,15 @@ $person = function (array $k) use ($tid, $tatamis): string {
 <?php endif; ?>
 
 <p>
-    <strong><?= te('Soll je Tatami: {obmann} Obmann + {kampfrichter} Kampfrichter', ['obmann' => $e['soll_obmann'], 'kampfrichter' => $e['soll_kampfrichter']]) ?></strong>
+    <?php
+    $sollText = [];
+    foreach ($e['funktionen'] as $f => $text) {
+        if ($e['soll_' . $f] > 0) {
+            $sollText[] = $e['soll_' . $f] . ' ' . t($text);
+        }
+    }
+    ?>
+    <strong><?= te('Soll je Tatami: {besetzung}', ['besetzung' => implode(' + ', $sollText) ?: '–']) ?></strong><?= $e['obmann_wechsel'] ? ' · ' . te('Obmann im Wechsel') : '' ?>
     · <?= te('{n} Personen erfasst', ['n' => $anzahl]) ?>
 </p>
 
@@ -64,21 +72,18 @@ $person = function (array $k) use ($tid, $tatamis): string {
     <?php foreach ($tatamis as $t): ?>
         <div class="karte tatami-karte">
             <h2><?= e($t['bezeichnung']) ?>
-                <?php $fehlt = max(0, $t['fehlt_obmann']) + max(0, $t['fehlt_kampfrichter']); ?>
-                <?php if ($fehlt > 0): ?><span class="tag warn"><?= te('{n} fehlen', ['n' => $fehlt]) ?></span>
-                <?php elseif ($t['fehlt_obmann'] < 0 || $t['fehlt_kampfrichter'] < 0): ?><span class="tag info"><?= te('mehr als Soll') ?></span>
+                <?php if ($t['fehlt'] > 0): ?><span class="tag warn"><?= te('{n} fehlen', ['n' => $t['fehlt']]) ?></span>
+                <?php elseif ($t['mehr']): ?><span class="tag info"><?= te('mehr als Soll') ?></span>
                 <?php else: ?><span class="tag ok"><?= te('vollständig') ?></span><?php endif; ?>
             </h2>
-            <h3><?= te('Obmann') ?> <span class="leise klein"><?= count($t['obleute']) ?>/<?= $e['soll_obmann'] ?></span></h3>
-            <ul class="hinweisliste">
-                <?php foreach ($t['obleute'] as $k): ?><?= $person($k) ?><?php endforeach; ?>
-                <?php if (!$t['obleute']): ?><li class="leise"><?= te('noch niemand') ?></li><?php endif; ?>
-            </ul>
-            <h3><?= te('Kampfrichter') ?> <span class="leise klein"><?= count($t['kampfrichter']) ?>/<?= $e['soll_kampfrichter'] ?></span></h3>
-            <ul class="hinweisliste">
-                <?php foreach ($t['kampfrichter'] as $k): ?><?= $person($k) ?><?php endforeach; ?>
-                <?php if (!$t['kampfrichter']): ?><li class="leise"><?= te('noch niemand') ?></li><?php endif; ?>
-            </ul>
+            <?php foreach ($t['gruppen'] as $f => $liste): ?>
+                <?php if ($t['soll'][$f] === 0 && !$liste) { continue; } ?>
+                <h3><?= e(t(KampfgerichtService::FUNKTIONEN[$f])) ?> <span class="leise klein"><?= count($liste) ?>/<?= $t['soll'][$f] ?></span></h3>
+                <ul class="hinweisliste">
+                    <?php foreach ($liste as $k): ?><?= $person($k) ?><?php endforeach; ?>
+                    <?php if (!$liste): ?><li class="leise"><?= te('noch niemand') ?></li><?php endif; ?>
+                </ul>
+            <?php endforeach; ?>
         </div>
     <?php endforeach; ?>
     <div class="karte">
@@ -94,7 +99,7 @@ $person = function (array $k) use ($tid, $tatamis): string {
     <form method="post" action="<?= e(url("turnier/$tid/kampfgericht/person")) ?>" class="karte formular">
         <?= csrf_feld() ?>
         <h2><?= te('Kampfrichter hinzufügen') ?></h2>
-        <?= $this->teil('kampfgericht/teil_person', ['person' => [], 'tatamis' => $tatamis]) ?>
+        <?= $this->teil('kampfgericht/teil_person', ['person' => [], 'tatamis' => $tatamis, 'funktionen' => $e['funktionen']]) ?>
         <div class="knopfleiste">
             <button class="knopf primaer" type="submit"><?= te('Hinzufügen') ?></button>
             <?php if ($quellen): ?><a class="knopf" href="<?= e(url("turnier/$tid/kampfgericht/uebernehmen")) ?>"><?= te('Aus früherem Turnier übernehmen …') ?></a><?php endif; ?>
@@ -104,9 +109,11 @@ $person = function (array $k) use ($tid, $tatamis): string {
         <form method="post" action="<?= e(url("turnier/$tid/kampfgericht/soll")) ?>" class="karte formular">
             <?= csrf_feld() ?>
             <h2><?= te('Besetzung je Tatami') ?></h2>
-            <p class="hilfe"><?= te('Üblich sind ein Obmann und fünf Kampfrichter je Tatami; bei kleinen Turnieren z. B. ein Obmann und drei Kampfrichter.') ?></p>
+            <p class="hilfe"><?= te('Zum Beispiel ein Mattenchef und sechs Kampfrichter, die den Obmann im Wechsel stellen – oder ein fester Obmann und fünf Kampfrichter. Bei kleinen Turnieren entsprechend weniger.') ?></p>
+            <label class="check"><input type="checkbox" name="obmann_wechsel" value="1"<?= chk($e['obmann_wechsel']) ?>> <?= te('Obmann im Wechsel (die Kampfrichter übernehmen ihn reihum, kein fester Obmann)') ?></label>
             <div class="zeile">
-                <label><?= te('Obleute je Tatami') ?> <input type="number" name="soll_obmann" min="0" max="<?= KampfgerichtService::MAX_SOLL ?>" value="<?= $e['soll_obmann'] ?>" required></label>
+                <label><?= te('Mattenchefs je Tatami') ?> <input type="number" name="soll_mattenchef" min="0" max="<?= KampfgerichtService::MAX_SOLL ?>" value="<?= $e['soll_mattenchef'] ?>" required></label>
+                <label><?= te('Obleute je Tatami') ?> <span class="hilfe"><?= te('nur bei festem Obmann') ?></span> <input type="number" name="soll_obmann" min="0" max="<?= KampfgerichtService::MAX_SOLL ?>" value="<?= $e['soll_obmann'] ?>"></label>
                 <label><?= te('Kampfrichter je Tatami') ?> <input type="number" name="soll_kampfrichter" min="0" max="<?= KampfgerichtService::MAX_SOLL ?>" value="<?= $e['soll_kampfrichter'] ?>" required></label>
             </div>
             <div><button class="knopf" type="submit"><?= te('Besetzung speichern') ?></button></div>

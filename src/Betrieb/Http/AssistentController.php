@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Wettkampf\Betrieb\Http;
 
 use Wettkampf\Betrieb\TurnierAssistent;
-use Wettkampf\Domain\Klasse\Vorlagen;
 use Wettkampf\Durchfuehrung\AusrufService;
+use Wettkampf\Durchfuehrung\KlassenVorlagenService;
 use Wettkampf\Kern\Http\Controller;
 use Wettkampf\Kern\Http\NichtGefunden;
 use Wettkampf\Kern\Http\Request;
 use Wettkampf\Kern\Http\Response;
+use Wettkampf\Kern\Http\Session;
 use Wettkampf\Meldung\AnmeldungService;
 use Wettkampf\Meldung\CoachService;
 use Wettkampf\Meldung\RechnungService;
@@ -41,7 +42,7 @@ final class AssistentController extends Controller
         ];
         $daten += match ($schritt) {
             'klassen' => [
-                'vorlagen' => Vorlagen::liste(),
+                'vorlagen' => (new KlassenVorlagenService($this->db))->auswahl((int) (Session::benutzer()['id'] ?? 0), Session::istDemo()),
                 'klassen' => (int) $this->db->wert("SELECT COUNT(*) FROM klasse WHERE turnier_id = ? AND status <> 'zusammengelegt'", [$id]),
             ],
             'tatamis' => [
