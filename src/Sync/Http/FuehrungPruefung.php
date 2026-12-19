@@ -32,6 +32,8 @@ final class FuehrungPruefung implements MiddlewareInterface
         '/coach/turnier/{id}/antraege',
         '/turnier/{id}/halle/zuruecknehmen',
         '/turnier/{id}/halle/loeschen', // Laptop löscht ein Turnier, das er nicht mehr führt (prüft der Dienst)
+        // Vorschau der Ausschreibung speichert nichts
+        '/turnier/{id}/ausschreibung/vorschau',
         // Eigene Klassen-Vorlagen sind installationsweit und ändern das Turnier nicht
         '/turnier/{id}/klassen/vorlage/speichern',
         '/turnier/{id}/klassen/vorlage/loeschen',

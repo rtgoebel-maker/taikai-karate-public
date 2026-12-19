@@ -48,6 +48,22 @@ final class AusschreibungService
     public const BLASS_MIN = 5;
     public const BLASS_MAX = 60;
     public const BLASS_STANDARD = 20;
+    /**
+     * Wählbare Schriften: gängige, frei lizenzierte Schriften (SIL Open Font License bzw. Apache 2.0, Dateien und Lizenzen unter
+     * public/assets/schriften, eingebunden über schriften.css) – vom eigenen Server, keine fremden Schriftdienste.
+     * Schlüssel => [Anzeigename, CSS-Schriftliste]. Nur diese festen Werte gelangen ins style-Attribut.
+     */
+    public const SCHRIFTEN = [
+        'standard' => ['Standard (Arial/Helvetica)', 'Arial, Helvetica, sans-serif'],
+        'open-sans' => ['Open Sans', "'Open Sans', Arial, sans-serif"],
+        'roboto' => ['Roboto', "'Roboto', Arial, sans-serif"],
+        'lato' => ['Lato', "'Lato', Arial, sans-serif"],
+        'source-sans-3' => ['Source Sans 3', "'Source Sans 3', Arial, sans-serif"],
+        'montserrat' => ['Montserrat', "'Montserrat', Arial, sans-serif"],
+        'oswald' => ['Oswald (schmal, für Titel)', "'Oswald', 'Arial Narrow', sans-serif"],
+        'merriweather' => ['Merriweather (Serifen)', "'Merriweather', Georgia, serif"],
+        'roboto-slab' => ['Roboto Slab (Serifen)', "'Roboto Slab', Georgia, serif"],
+    ];
 
     public function __construct(private readonly Database $db) {}
 
@@ -55,8 +71,8 @@ final class AusschreibungService
      * Gespeicherte Einstellungen (ohne Vorschläge). texte: nur überschriebene Abschnitte.
      *
      * @param array<string, mixed> $turnier
-     * @return array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, logos: ?list<string>, blass: int,
-     *               oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, texte: array<string, string>, aus: list<string>}
+     * @return array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
+     *               logos: ?list<string>, blass: int, oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, texte: array<string, string>, aus: list<string>}
      */
     public static function einstellungen(array $turnier): array
     {
@@ -73,6 +89,8 @@ final class AusschreibungService
             'untertitel' => isset($e['untertitel']) && is_string($e['untertitel']) ? $e['untertitel'] : null,
             'farbe_titel' => self::farbe($e['farbe_titel'] ?? null) ?? self::FARBE_TITEL,
             'farbe_akzent' => self::farbe($e['farbe_akzent'] ?? null) ?? self::FARBE_AKZENT,
+            'schrift_titel' => self::schrift($e['schrift_titel'] ?? null),
+            'schrift_text' => self::schrift($e['schrift_text'] ?? null),
             'logos' => isset($e['logos']) && is_array($e['logos']) ? array_values(array_intersect(array_keys(LogoService::ARTEN), $e['logos'])) : null,
             'blass' => max(self::BLASS_MIN, min(self::BLASS_MAX, (int) ($e['blass'] ?? self::BLASS_STANDARD))),
             'oeffentlich' => !empty($e['oeffentlich']),
@@ -156,11 +174,12 @@ final class AusschreibungService
      * Alles für die Anzeige: Titel, Farben, sichtbare Abschnitte, Gruppentabellen.
      *
      * @param array<string, mixed> $turnier
-     * @return array{titel: string, untertitel: string, farbe_titel: string, farbe_akzent: string, logos: list<string>, hintergrund: bool, blass: int,
+     * @return array{titel: string, untertitel: string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
+     *               logos: list<string>, hintergrund: bool, blass: int,
      *               abschnitte: list<array{titel: string, text: string}>, nach: list<array{titel: string, text: string}>,
      *               gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>}
      */
-    public function ansicht(array $turnier, string $anmeldeLink, string $datenschutzLink): array
+    public function ansicht(array $turnier, string $anmeldeLink, string $datenschutzLink, bool $ohneHintergrund = false): array
     {
         $e = self::einstellungen($turnier);
         $v = $this->vorschlaege($turnier, $anmeldeLink, $datenschutzLink);
@@ -190,8 +209,10 @@ final class AusschreibungService
             'untertitel' => trim($e['untertitel'] ?? $v['untertitel']),
             'farbe_titel' => $e['farbe_titel'],
             'farbe_akzent' => $e['farbe_akzent'],
+            'schrift_titel' => self::SCHRIFTEN[$e['schrift_titel']][1],
+            'schrift_text' => self::SCHRIFTEN[$e['schrift_text']][1],
             'logos' => array_values(array_filter($e['logos'] ?? array_keys(LogoService::ARTEN), static fn(string $art) => isset($vorhanden[$art]))),
-            'hintergrund' => isset($vorhanden[LogoService::AUSSCHREIBUNG]),
+            'hintergrund' => !$ohneHintergrund && isset($vorhanden[LogoService::AUSSCHREIBUNG]),
             'blass' => $e['blass'],
             'abschnitte' => $abschnitte(self::ABSCHNITTE),
             'nach' => $abschnitte(self::NACH_GRUPPEN),
@@ -211,6 +232,18 @@ final class AusschreibungService
      * @param array<string, mixed> $post
      */
     public function speichern(array $turnier, array $post, string $anmeldeLink, string $datenschutzLink): void
+    {
+        $this->db->update('turnier', ['einstellungen' => $this->mitEingabe($turnier, $post, $anmeldeLink, $datenschutzLink)['einstellungen']], ['id' => (int) $turnier['id']]);
+    }
+
+    /**
+     * Das Turnier mit den Angaben aus dem Formular, ohne zu speichern (Live-Vorschau beim Bearbeiten).
+     *
+     * @param array<string, mixed> $turnier
+     * @param array<string, mixed> $post
+     * @return array<string, mixed>
+     */
+    public function mitEingabe(array $turnier, array $post, string $anmeldeLink, string $datenschutzLink): array
     {
         $v = $this->vorschlaege($turnier, $anmeldeLink, $datenschutzLink);
         $zurueck = array_map('strval', array_filter((array) ($post['zuruecksetzen'] ?? []), 'is_scalar'));
@@ -246,6 +279,8 @@ final class AusschreibungService
             'untertitel' => $eigen('untertitel', self::MAX_TITEL),
             'farbe_titel' => $farbeTitel,
             'farbe_akzent' => $farbeAkzent,
+            'schrift_titel' => self::schrift($post['schrift_titel'] ?? null),
+            'schrift_text' => self::schrift($post['schrift_text'] ?? null),
             'logos' => array_values(array_intersect(array_keys(LogoService::ARTEN), array_map('strval', array_filter((array) ($post['logos'] ?? []), 'is_scalar')))),
             'blass' => max(self::BLASS_MIN, min(self::BLASS_MAX, (int) text_wert($post['blass'] ?? self::BLASS_STANDARD))),
             'oeffentlich' => !empty($post['oeffentlich']),
@@ -256,7 +291,15 @@ final class AusschreibungService
         ];
         $alle = json_decode((string) ($turnier['einstellungen'] ?? ''), true) ?: [];
         $alle['ausschreibung'] = array_filter($ausschreibung, static fn($w) => $w !== null);
-        $this->db->update('turnier', ['einstellungen' => json_encode($alle, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)], ['id' => (int) $turnier['id']]);
+        $turnier['einstellungen'] = json_encode($alle, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+        return $turnier;
+    }
+
+    /** Schlüssel einer wählbaren Schrift, sonst 'standard'. */
+    public static function schrift(mixed $wert): string
+    {
+        $w = text_wert($wert);
+        return isset(self::SCHRIFTEN[$w]) ? $w : 'standard';
     }
 
     /** Hex-Farbe #rrggbb (klein), sonst null – wird ungeprüft in style-Attribute geschrieben, daher streng. */

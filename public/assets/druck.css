@@ -262,31 +262,35 @@ table.q-felder th { width: 42mm; text-align: left; font-weight: 600; }
 .q-unterschrift > div { flex: 1; display: flex; flex-direction: column; gap: 1mm; }
 .q-unterschrift .q-linie { width: 100%; min-width: 0; height: 12mm; }
 
-/* Ausschreibung: Titel in Vereinsfarben, Abschnitte als Bezeichnung/Text, Gruppentabellen, optional blasses Hintergrundbild */
-.blatt.ausschreibung { position: relative; overflow: hidden; font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* Ausschreibung: feste A4-Seiten (ausschreibung.js verteilt den Inhalt, .aus-seite), Titel in Vereinsfarben, Abschnitte als
+   Bezeichnung/Text, Gruppentabellen, optional blasses Hintergrundbild je Seite, wählbare Schriften (schriften.css) */
+@page ausschreibung { size: A4 portrait; margin: 0; }
+.blatt.ausschreibung { position: relative; overflow: hidden; padding: 14mm 15mm; font-family: var(--aus-schrift-text, Arial, Helvetica, sans-serif); font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* 296 statt 297 mm: 1 mm Luft gegen Rundung beim Drucken (sonst je Seite eine leere Folgeseite) */
+.blatt.ausschreibung.aus-seite { height: 296mm; min-height: 0; }
+.aus-seite .aus-inhalt { height: 100%; overflow: hidden; }
 .aus-hintergrund { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: var(--aus-blass, .2); z-index: 0; pointer-events: none; }
 .aus-inhalt { position: relative; z-index: 1; }
+.aus-kopf { margin-bottom: 6mm; }
 .aus-logos { display: flex; justify-content: center; align-items: center; gap: 10mm; margin-bottom: 4mm; }
 .aus-logos img { max-height: 24mm; max-width: 50mm; object-fit: contain; }
-.aus-titel { text-align: center; color: var(--aus-titel, #1d3c8f); font-size: 22pt; line-height: 1.2; margin: 0 0 1mm; }
-.aus-untertitel { text-align: center; color: var(--aus-akzent, #c62828); font-size: 16pt; font-weight: 700; margin: 0 0 7mm; }
-.aus-abschnitte { display: grid; grid-template-columns: 48mm 1fr; gap: 3.5mm 4mm; margin: 0 0 6mm; }
-.aus-abschnitte dt { font-weight: 700; }
-.aus-abschnitte dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
-.aus-abschnitte dt, .aus-abschnitte dd { break-inside: avoid; }
-.aus-gruppenteil h2 { color: var(--aus-titel, #1d3c8f); margin-top: 2mm; }
-.aus-gruppenteil h3 { text-decoration: underline; font-weight: 400; font-size: 11pt; break-after: avoid; }
-.aus-hervor { color: var(--aus-akzent, #c62828); font-weight: 700; text-align: center; }
-.aus-hinweis { margin: 1mm 0; }
-.aus-gruppen { border-collapse: collapse; margin: 2mm 0 5mm 4mm; }
-.aus-gruppen { width: auto; }
+.aus-titel { text-align: center; color: var(--aus-titel, #1d3c8f); font-family: var(--aus-schrift-titel, Arial, Helvetica, sans-serif); font-size: 22pt; line-height: 1.2; margin: 0 0 1mm; }
+.aus-untertitel { text-align: center; color: var(--aus-akzent, #c62828); font-family: var(--aus-schrift-titel, Arial, Helvetica, sans-serif); font-size: 16pt; font-weight: 700; margin: 0; }
+.aus-abschnitt { display: grid; grid-template-columns: 48mm 1fr; gap: 4mm; padding-bottom: 3.5mm; }
+.aus-bez { font-weight: 700; }
+.aus-text { white-space: pre-line; overflow-wrap: anywhere; }
+.aus-gruppen-titel { color: var(--aus-titel, #1d3c8f); font-family: var(--aus-schrift-titel, Arial, Helvetica, sans-serif); font-size: 13pt; margin: 2mm 0 2mm; }
+.aus-untertitel-gruppe { text-decoration: underline; font-weight: 400; font-size: 11pt; margin: 3mm 0 1.5mm; }
+.aus-hervor { color: var(--aus-akzent, #c62828); font-weight: 700; text-align: center; margin: 0 0 2mm; }
+.aus-hinweis { margin: 0 0 1mm; }
+.aus-gruppen { border-collapse: collapse; margin: 1mm 0 4mm 4mm; width: auto; }
 .aus-gruppen th, .aus-gruppen td { border: 0; background: transparent; }
 .aus-gruppen th { text-align: left; padding: .6mm 6mm .6mm 0; font-size: 10.5pt; }
 .aus-gruppen td { padding: .4mm 6mm .4mm 0; vertical-align: top; }
-.aus-gruppen tr { break-inside: avoid; }
 .aus-vorschau { background: #fde68a; color: #1d2b45; border-radius: 4px; padding: .2rem .6rem; font-size: 9pt; font-weight: 700; }
+/* Live-Vorschau im Rahmen beim Bearbeiten: verkleinert, Seiten untereinander */
+body.aus-vorschau-rahmen { zoom: .45; background: #e5e7eb; padding: 4mm 0; }
+body.aus-vorschau-rahmen .blatt { margin: 0 auto 6mm; }
 @media print {
-    /* Hintergrund auf jeder Druckseite */
-    .aus-hintergrund { position: fixed; }
-    .blatt.ausschreibung { overflow: visible; }
+    .blatt.ausschreibung { page: ausschreibung; width: 210mm; margin: 0; padding: 14mm 15mm; box-shadow: none; }
 }

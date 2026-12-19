@@ -53,6 +53,31 @@ final class AusschreibungController extends Controller
         return $this->weiter("turnier/$id/ausschreibung");
     }
 
+    /**
+     * Live-Vorschau beim Bearbeiten (im Rahmen rechts): GET zeigt den gespeicherten Stand, POST die gerade eingegebenen
+     * Werte – ohne zu speichern. Neue Hintergrundbilder erscheinen erst nach dem Speichern.
+     */
+    public function vorschau(Request $request, int $id): Response
+    {
+        $turnier = $this->turnier($id);
+        [$anmeldeLink, $datenschutzLink] = $this->links($id);
+        $dienst = new AusschreibungService($this->db);
+        if ($request->methode === 'POST') {
+            try {
+                $turnier = $dienst->mitEingabe($turnier, $request->post, $anmeldeLink, $datenschutzLink);
+            } catch (FachFehler $f) {
+                // ungültige Eingabe: Hinweis im Vorschaurahmen statt Weiterleitung (die Seite würde sonst im Rahmen landen)
+                return Response::html('<!doctype html><meta charset="utf-8"><p style="font:14px system-ui;padding:1rem;color:#b91c1c">' . e($f->getMessage()) . '</p>');
+            }
+        }
+        $version = (new LogoService($this->db))->vorhandene($id);
+        return Response::html($this->app->view->render('ausschreibung/vorschau', [
+            'turnier' => $turnier,
+            'a' => $dienst->ansicht($turnier, $anmeldeLink, $datenschutzLink, $request->post('hintergrund_entfernen') !== null),
+            'bild' => static fn(string $art): string => url("turnier/$id/logo/$art", ['v' => $version[$art]['version'] ?? '']),
+        ]));
+    }
+
     /** Druckansicht (A4, Drucken bzw. als PDF speichern über den Browser). */
     public function druck(Request $request, int $id): Response
     {

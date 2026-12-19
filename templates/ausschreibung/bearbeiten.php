@@ -3,7 +3,7 @@
  * Ausschreibung bearbeiten: Abschnitte aus den Turnierangaben (automatisch) oder mit eigenem Text, ein-/ausblenden,
  * Gestaltung (Logos, Hintergrundbild, Farben), Veröffentlichung über den Anmeldelink.
  * @var array<string, mixed> $turnier
- * @var array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, logos: ?list<string>, blass: int,
+ * @var array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string, logos: ?list<string>, blass: int,
  *            oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, texte: array<string, string>, aus: list<string>} $e
  * @var array<string, string> $vorschlaege
  * @var array<string, array{breite: int, hoehe: int, version: string}> $logos
@@ -24,6 +24,14 @@ $stand = static function (string $k) use ($eigen): string {
         . te('zurück auf automatisch') . '</label>';
 };
 $logoArten = array_intersect_key(LogoService::ARTEN, $logos);
+$vorschau = url("turnier/$tid/ausschreibung/vorschau");
+$schriftAuswahl = static function (string $name, string $wahl): string {
+    $h = '<select name="' . e($name) . '">';
+    foreach (A::SCHRIFTEN as $k => [$text]) {
+        $h .= '<option value="' . e($k) . '"' . sel($k, $wahl) . '>' . e(t($text)) . '</option>';
+    }
+    return $h . '</select>';
+};
 ?>
 <div class="seitenkopf">
     <h1><?= te('Ausschreibung') ?></h1>
@@ -34,8 +42,9 @@ $logoArten = array_intersect_key(LogoService::ARTEN, $logos);
 </div>
 <p class="hilfe"><?= te('Die Ausschreibung entsteht aus den Turnierangaben (Name, Datum, Ort, Halle, Meldeschluss, Startgeld, Zahlungsangaben, Klassen, Datenschutz). Abschnitte mit „automatisch“ folgen späteren Änderungen von selbst; wer einen Text ändert, legt ihn fest. Leere Abschnitte erscheinen nicht.') ?></p>
 
-<form method="post" action="<?= e(url("turnier/$tid/ausschreibung")) ?>" enctype="multipart/form-data" class="formular">
+<form method="post" action="<?= e(url("turnier/$tid/ausschreibung")) ?>" enctype="multipart/form-data" class="formular aus-gestalten" data-aus-vorschau="<?= e($vorschau) ?>">
     <?= csrf_feld() ?>
+    <div class="aus-einstellungen">
     <section class="karte">
         <h2><?= te('Veröffentlichen') ?></h2>
         <label class="check"><input type="checkbox" name="oeffentlich" value="1"<?= chk($e['oeffentlich']) ?>> <?= te('Ausschreibung über den Anmeldelink öffentlich zeigen (Link auf dem Anmeldeformular)') ?></label>
@@ -50,6 +59,11 @@ $logoArten = array_intersect_key(LogoService::ARTEN, $logos);
             <label><?= te('Farbe Titel') ?> <input type="color" name="farbe_titel" value="<?= e($e['farbe_titel']) ?>"></label>
             <label><?= te('Farbe Untertitel und Hervorhebungen') ?> <input type="color" name="farbe_akzent" value="<?= e($e['farbe_akzent']) ?>"></label>
         </div>
+        <div class="zeile">
+            <label><?= te('Schrift Titel') ?> <?= $schriftAuswahl('schrift_titel', $e['schrift_titel']) ?></label>
+            <label><?= te('Schrift Text') ?> <?= $schriftAuswahl('schrift_text', $e['schrift_text']) ?></label>
+        </div>
+        <p class="hilfe"><?= te('Gängige, frei lizenzierte Schriften (SIL Open Font License bzw. Apache 2.0), vom eigenen Server geladen.') ?></p>
         <fieldset>
             <legend><?= te('Logos oben') ?></legend>
             <?php foreach ($logoArten as $art => $name): ?>
@@ -64,7 +78,8 @@ $logoArten = array_intersect_key(LogoService::ARTEN, $logos);
                 <label class="check"><input type="checkbox" name="hintergrund_entfernen" value="1"> <?= te('Hintergrundbild entfernen') ?></label>
             <?php endif; ?>
             <label><?= te('Bild hochladen (PNG, JPG, WebP; max. {mb} MB)', ['mb' => intdiv(LogoService::MAX_BYTES_HINTERGRUND, 1024 * 1024)]) ?> <input type="file" name="hintergrund" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-            <label><?= te('Deckkraft (blass = gut lesbar): {wert} %', ['wert' => $e['blass']]) ?> <input type="range" name="blass" min="<?= A::BLASS_MIN ?>" max="<?= A::BLASS_MAX ?>" step="5" value="<?= $e['blass'] ?>"></label>
+            <label><?= str_replace('{wert}', '<b id="aus-blass-wert">' . $e['blass'] . '</b>', te('Deckkraft (blass = gut lesbar): {wert} %')) ?> <input type="range" name="blass" min="<?= A::BLASS_MIN ?>" max="<?= A::BLASS_MAX ?>" step="5" value="<?= $e['blass'] ?>" data-anzeige="aus-blass-wert"></label>
+            <p class="hilfe"><?= te('Ein neues Bild erscheint in der Vorschau nach dem Speichern.') ?></p>
         </fieldset>
     </section>
 
@@ -85,5 +100,18 @@ $logoArten = array_intersect_key(LogoService::ARTEN, $logos);
         <?php endforeach; ?>
     </section>
 
-    <div class="knopfleiste"><button class="knopf primaer" type="submit"><?= te('Ausschreibung speichern') ?></button></div>
+    </div>
+
+    <aside class="aus-vorschau-spalte">
+        <div class="karte">
+            <h2><?= te('Vorschau') ?></h2>
+            <p class="hilfe"><?= te('A4-Seiten wie im Druck – folgt den Eingaben sofort, gespeichert wird erst mit dem Knopf.') ?></p>
+            <iframe class="aus-vorschau-bild" name="aus-vorschau" title="<?= te('Vorschau der Ausschreibung') ?>" src="<?= e($vorschau) ?>"></iframe>
+            <div class="knopf-stapel">
+                <button class="knopf primaer" type="submit"><?= te('Ausschreibung speichern') ?></button>
+                <a class="knopf" href="<?= e(url("turnier/$tid/druck/ausschreibung")) ?>" target="_blank"><?= te('Drucken / als PDF ↗') ?></a>
+            </div>
+        </div>
+    </aside>
 </form>
+<script src="<?= e(asset('ausschreibung.js')) ?>" defer></script>

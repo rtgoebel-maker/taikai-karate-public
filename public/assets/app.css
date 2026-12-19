@@ -646,3 +646,12 @@ ul.schlicht li:last-child { border-bottom: 0; }
 /* PIN-Notlösung: Bestätigung erst sichtbar, wenn eingeschaltet */
 .pin-risiko { margin-left: 1.6rem; }
 form:has([data-pin-schalter]:not(:checked)) .pin-risiko { display: none; }
+/* Ausschreibung bearbeiten: Einstellungen links, Live-Vorschau (A4-Seiten verkleinert) rechts mitlaufend */
+.aus-gestalten { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 1.2rem; align-items: start; }
+.aus-einstellungen { display: grid; gap: 1rem; min-width: 0; }
+.aus-einstellungen > .karte, .aus-vorschau-spalte .karte { margin: 0; }
+.aus-vorschau-spalte { position: sticky; top: 1rem; }
+.aus-vorschau-bild { width: 100%; height: min(75vh, 900px); border: 1px solid var(--linie, #d5dbe4); border-radius: 6px; background: #e5e7eb; margin: .5rem 0 .8rem; }
+.aus-vorschau-spalte .knopf-stapel { display: grid; gap: .5rem; }
+.aus-feld textarea { width: 100%; }
+@media (max-width: 1000px) { .aus-gestalten { grid-template-columns: 1fr; } .aus-vorschau-spalte { position: static; } }
