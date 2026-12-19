@@ -266,8 +266,8 @@ table.q-felder th { width: 42mm; text-align: left; font-weight: 600; }
    Bezeichnung/Text, Gruppentabellen, optional blasses Hintergrundbild je Seite, wählbare Schriften (schriften.css) */
 @page ausschreibung { size: A4 portrait; margin: 0; }
 .blatt.ausschreibung { position: relative; overflow: hidden; padding: 14mm 15mm; font-family: var(--aus-schrift-text, Arial, Helvetica, sans-serif); font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-/* 296 statt 297 mm: 1 mm Luft gegen Rundung beim Drucken (sonst je Seite eine leere Folgeseite) */
-.blatt.ausschreibung.aus-seite { height: 296mm; min-height: 0; }
+/* 294 statt 297 mm: Luft gegen Rundung und Druckbereich mancher Druckertreiber (sonst eine leere Folgeseite) */
+.blatt.ausschreibung.aus-seite { height: 294mm; min-height: 0; }
 .aus-seite .aus-inhalt { height: 100%; overflow: hidden; }
 .aus-hintergrund { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: var(--aus-blass, .2); z-index: 0; pointer-events: none; }
 .aus-inhalt { position: relative; z-index: 1; }
@@ -283,10 +283,56 @@ table.q-felder th { width: 42mm; text-align: left; font-weight: 600; }
 .aus-untertitel-gruppe { text-decoration: underline; font-weight: 400; font-size: 11pt; margin: 3mm 0 1.5mm; }
 .aus-hervor { color: var(--aus-akzent, #c62828); font-weight: 700; text-align: center; margin: 0 0 2mm; }
 .aus-hinweis { margin: 0 0 1mm; }
-.aus-gruppen { border-collapse: collapse; margin: 1mm 0 4mm 4mm; width: auto; }
+.aus-gruppen { border-collapse: collapse; margin: 1mm 0 4mm 4mm; width: calc(100% - 4mm); table-layout: fixed; }
+.aus-sp-gruppe { width: 12%; } .aus-sp-geschlecht { width: 15%; } .aus-sp-alter { width: 17%; } .aus-sp-grad { width: 17%; } .aus-sp-disziplin { width: 39%; }
 .aus-gruppen th, .aus-gruppen td { border: 0; background: transparent; }
 .aus-gruppen th { text-align: left; padding: .6mm 6mm .6mm 0; font-size: 10.5pt; }
 .aus-gruppen td { padding: .4mm 6mm .4mm 0; vertical-align: top; }
+/* Links (Anmeldung, Datenschutz): klickbar, auch im PDF; dezent in Titelfarbe */
+.ausschreibung .aus-text a { color: var(--aus-titel, #1d3c8f); text-decoration: underline; text-decoration-thickness: .2mm; }
+/* QR-Code zum Anmeldelink: weiß hinterlegt (lesbar auch über dem Hintergrundbild) */
+.aus-qr { display: inline-flex; flex-direction: column; align-items: center; gap: .5mm; background: #fff; padding: 1mm; color: #000; text-decoration: none; font-size: 7.5pt; line-height: 1.1; }
+.aus-qr svg { width: 26mm; height: 26mm; display: block; }
+.aus-logos .aus-qr svg { width: 24mm; height: 24mm; }
+.aus-mit-qr { grid-template-columns: 48mm 1fr auto; align-items: start; }
+
+/* Variante „Modern“: farbiges Titelband über die ganze Breite, Angaben mit Trennlinien, Tabellen mit farbiger Kopfzeile
+   (keine Zebrastreifen: Zellhintergründe zeigen im PDF feine Nähte) */
+.aus-layout-modern .aus-logos { margin-bottom: 5mm; }
+.aus-layout-modern .aus-titelband { background: var(--aus-titel, #1d3c8f); margin: 0 -15mm; padding: 6mm 15mm 5.5mm; }
+.aus-layout-modern .aus-titel { color: #fff; font-size: 24pt; }
+.aus-layout-modern .aus-untertitel { color: #fff; opacity: .92; font-size: 14pt; }
+.aus-layout-modern .aus-untertitel::before { content: ''; display: block; width: 18mm; height: .8mm; background: var(--aus-akzent, #c62828); margin: 1.5mm auto 2mm; }
+.aus-layout-modern .aus-abschnitt { grid-template-columns: 42mm 1fr; border-top: .25mm solid #d6dae3; padding: 2.5mm 0; }
+.aus-layout-modern .aus-mit-qr { grid-template-columns: 42mm 1fr auto; }
+.aus-layout-modern .aus-bez { color: var(--aus-titel, #1d3c8f); text-transform: uppercase; letter-spacing: .04em; font-size: 9pt; padding-top: .4mm; }
+.aus-layout-modern .aus-gruppen-titel { border-bottom: .6mm solid var(--aus-titel, #1d3c8f); padding-bottom: 1mm; margin-top: 4mm; }
+.aus-layout-modern .aus-untertitel-gruppe { text-decoration: none; font-weight: 700; color: var(--aus-akzent, #c62828); }
+.aus-layout-modern .aus-gruppen { width: 100%; margin-left: 0; }
+.aus-layout-modern .aus-gruppen th { background: var(--aus-titel, #1d3c8f); color: #fff; padding: 1.2mm 2mm; font-size: 9.5pt; }
+.aus-layout-modern .aus-gruppen td { padding: 1mm 2mm; border-bottom: .2mm solid #e3e6ec; }
+.aus-layout-modern .aus-gruppen td:first-child strong { color: var(--aus-titel, #1d3c8f); }
+.aus-layout-modern .aus-mit-qr .aus-qr { border: .3mm solid #d6dae3; border-radius: 1.5mm; padding: 1.5mm; }
+
+/* Variante „Kompakt“: Logos links, QR rechts, Titel linksbündig mit Linie, kleinere Schrift – weniger Seiten */
+.blatt.ausschreibung.aus-layout-kompakt { font-size: 9.5pt; }
+.aus-layout-kompakt .aus-kopf { margin-bottom: 4mm; }
+.aus-layout-kompakt .aus-logos { justify-content: flex-start; gap: 6mm; margin-bottom: 3mm; }
+.aus-layout-kompakt .aus-logos img { max-height: 18mm; max-width: 40mm; }
+.aus-layout-kompakt .aus-logos .aus-qr { margin-left: auto; }
+.aus-layout-kompakt .aus-titelband { border-left: 2mm solid var(--aus-titel, #1d3c8f); padding: .5mm 0 .5mm 4mm; }
+.aus-layout-kompakt .aus-titel, .aus-layout-kompakt .aus-untertitel { text-align: left; }
+.aus-layout-kompakt .aus-titel { font-size: 19pt; }
+.aus-layout-kompakt .aus-untertitel { font-size: 12.5pt; }
+.aus-layout-kompakt .aus-abschnitt { grid-template-columns: 36mm 1fr; gap: 3mm; padding-bottom: 2mm; }
+.aus-layout-kompakt .aus-mit-qr { grid-template-columns: 36mm 1fr auto; }
+.aus-layout-kompakt .aus-qr svg { width: 22mm; height: 22mm; }
+.aus-layout-kompakt .aus-gruppen-titel { font-size: 12pt; margin: 1mm 0 1.5mm; }
+.aus-layout-kompakt .aus-hervor { text-align: left; }
+.aus-layout-kompakt .aus-untertitel-gruppe { font-size: 10pt; margin: 2mm 0 1mm; }
+.aus-layout-kompakt .aus-gruppen { width: 100%; margin: .5mm 0 3mm; }
+.aus-layout-kompakt .aus-gruppen th { font-size: 9pt; border-bottom: .4mm solid var(--aus-titel, #1d3c8f); padding: .5mm 3mm .5mm 0; }
+.aus-layout-kompakt .aus-gruppen td { padding: .5mm 3mm .5mm 0; border-bottom: .15mm solid #e3e6ec; }
 .aus-vorschau { background: #fde68a; color: #1d2b45; border-radius: 4px; padding: .2rem .6rem; font-size: 9pt; font-weight: 700; }
 /* Live-Vorschau im Rahmen beim Bearbeiten: verkleinert, Seiten untereinander */
 body.aus-vorschau-rahmen { zoom: .45; background: #e5e7eb; padding: 4mm 0; }

@@ -3,11 +3,12 @@
  * Ausschreibung bearbeiten: Abschnitte aus den Turnierangaben (automatisch) oder mit eigenem Text, ein-/ausblenden,
  * Gestaltung (Logos, Hintergrundbild, Farben), Veröffentlichung über den Anmeldelink.
  * @var array<string, mixed> $turnier
- * @var array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string, logos: ?list<string>, blass: int,
+ * @var array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string, layout: string, qr: string, logos: ?list<string>, blass: int,
  *            oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, texte: array<string, string>, aus: list<string>} $e
  * @var array<string, string> $vorschlaege
  * @var array<string, array{breite: int, hoehe: int, version: string}> $logos
  * @var string $oeffentlichLink
+ * @var bool $qrMoeglich Anmeldelink ist eine vollständige Adresse (öffentliche Adresse eingerichtet)
  */
 use Wettkampf\Ausschreibung\AusschreibungService as A;
 use Wettkampf\Turnier\LogoService;
@@ -53,6 +54,22 @@ $schriftAuswahl = static function (string $name, string $wahl): string {
 
     <section class="karte">
         <h2><?= te('Titel und Gestaltung') ?></h2>
+        <fieldset class="aus-varianten">
+            <legend><?= te('Variante') ?></legend>
+            <?php foreach (A::LAYOUTS as $k => [$name, $text]): ?>
+                <label class="check"><input type="radio" name="layout" value="<?= e($k) ?>"<?= chk($e['layout'] === $k) ?>> <strong><?= te($name) ?></strong> – <span class="hilfe"><?= te($text) ?></span></label>
+            <?php endforeach; ?>
+        </fieldset>
+        <label><?= te('QR-Code zur Anmeldung') ?>
+            <select name="qr">
+                <?php foreach (A::QR_POSITIONEN as $k => $text): ?><option value="<?= e($k) ?>"<?= sel($k, $e['qr']) ?>><?= te($text) ?></option><?php endforeach; ?>
+            </select>
+        </label>
+        <?php if (!$qrMoeglich): ?>
+            <p class="hilfe"><?= te('Der QR-Code erscheint, sobald die öffentliche Adresse eingerichtet ist (System → E-Mail-Versand) – ohne sie wäre der Anmeldelink unvollständig.') ?></p>
+        <?php else: ?>
+            <p class="hilfe"><?= te('Der QR-Code führt direkt zur Anmeldung; der Anmeldelink im Text ist auch im PDF anklickbar.') ?></p>
+        <?php endif; ?>
         <label><?= te('Titel') ?> <?= $stand('titel') ?> <input name="titel" maxlength="<?= A::MAX_TITEL ?>" value="<?= e($wert('titel')) ?>"></label>
         <label><?= te('Untertitel') ?> <?= $stand('untertitel') ?> <input name="untertitel" maxlength="<?= A::MAX_TITEL ?>" value="<?= e($wert('untertitel')) ?>"></label>
         <div class="zeile">
@@ -78,7 +95,7 @@ $schriftAuswahl = static function (string $name, string $wahl): string {
                 <label class="check"><input type="checkbox" name="hintergrund_entfernen" value="1"> <?= te('Hintergrundbild entfernen') ?></label>
             <?php endif; ?>
             <label><?= te('Bild hochladen (PNG, JPG, WebP; max. {mb} MB)', ['mb' => intdiv(LogoService::MAX_BYTES_HINTERGRUND, 1024 * 1024)]) ?> <input type="file" name="hintergrund" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-            <label><?= str_replace('{wert}', '<b id="aus-blass-wert">' . $e['blass'] . '</b>', te('Deckkraft (blass = gut lesbar): {wert} %')) ?> <input type="range" name="blass" min="<?= A::BLASS_MIN ?>" max="<?= A::BLASS_MAX ?>" step="5" value="<?= $e['blass'] ?>" data-anzeige="aus-blass-wert"></label>
+            <label><span><?= str_replace('{wert}', '<b id="aus-blass-wert">' . $e['blass'] . '</b>', te('Deckkraft (blass = gut lesbar): {wert} %')) ?></span> <input type="range" name="blass" min="<?= A::BLASS_MIN ?>" max="<?= A::BLASS_MAX ?>" step="5" value="<?= $e['blass'] ?>" data-anzeige="aus-blass-wert"></label>
             <p class="hilfe"><?= te('Ein neues Bild erscheint in der Vorschau nach dem Speichern.') ?></p>
         </fieldset>
     </section>

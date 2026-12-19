@@ -31,6 +31,7 @@ final class AusschreibungController extends Controller
             'vorschlaege' => $dienst->vorschlaege($turnier, $anmeldeLink, $datenschutzLink),
             'logos' => (new LogoService($this->db))->vorhandene($id),
             'oeffentlichLink' => "$anmeldeLink/ausschreibung",
+            'qrMoeglich' => AusschreibungService::istAbsolut($anmeldeLink),
             'aktiv' => 'druck',
         ]);
     }

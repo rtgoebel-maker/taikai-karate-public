@@ -1,7 +1,8 @@
 /*
  * Ausschreibung:
  * 1. Seiten: verteilt die Blöcke eines Blatts [data-ausschreibung] auf A4-Seiten gleicher Größe (Bildschirm wie Druck).
- *    Tabellen werden zeilenweise geteilt (Kopfzeile wiederholt), Blöcke mit data-mit-naechstem bleiben beim folgenden Block.
+ *    Tabellen werden zeilenweise geteilt (Kopfzeile wiederholt, mindestens 3 Zeilen am Anfang), Blöcke mit data-mit-naechstem
+ *    bleiben beim folgenden Block.
  * 2. Live-Vorschau beim Bearbeiten: form[data-aus-vorschau] schickt die Eingaben (ohne Datei-Upload) an die Vorschau-Adresse
  *    und zeigt die Antwort im Rahmen rechts (srcdoc) – gespeichert wird erst mit dem Knopf.
  */
@@ -52,7 +53,17 @@
                 block.remove();
                 let teil = leereTabelle(block);
                 ziel.appendChild(teil);
-                for (const zeile of zeilen) {
+                // Anfang nicht mit einer einzelnen Zeile am Seitenende: mindestens 3 Zeilen, sonst ganz auf die neue Seite
+                const mindest = Math.min(3, zeilen.length);
+                zeilen.slice(0, mindest).forEach((zeile) => teil.querySelector('tbody').appendChild(zeile));
+                if (!passt(ziel) && ziel.children.length > 1) {
+                    teil.remove();
+                    const alt = ziel;
+                    neueSeite();
+                    mitnehmen(alt, ziel);
+                    ziel.appendChild(teil);
+                }
+                for (const zeile of zeilen.slice(mindest)) {
                     teil.querySelector('tbody').appendChild(zeile);
                     if (passt(ziel)) { continue; }
                     zeile.remove();

@@ -8,6 +8,7 @@ use Wettkampf\Datenschutz\Hinweise;
 use Wettkampf\Domain\FachFehler;
 use Wettkampf\Domain\Graduierung;
 use Wettkampf\Kern\Db\Database;
+use Wettkampf\Kern\QrCode;
 use Wettkampf\Kern\Sprache;
 use Wettkampf\Meldung\AnmeldungService;
 use Wettkampf\Meldung\RechnungService;
@@ -64,6 +65,18 @@ final class AusschreibungService
         'merriweather' => ['Merriweather (Serifen)', "'Merriweather', Georgia, serif"],
         'roboto-slab' => ['Roboto Slab (Serifen)', "'Roboto Slab', Georgia, serif"],
     ];
+    /** Gestaltungsvarianten (gleicher Inhalt, andere Anordnung): Schlüssel => [Name, Beschreibung] */
+    public const LAYOUTS = [
+        'klassisch' => ['Klassisch', 'Wie die übliche Vereinsausschreibung: Logos und Titel mittig, Angaben zweispaltig, schlichte Tabellen.'],
+        'modern' => ['Modern', 'Farbiges Titelband über die ganze Breite, Angaben mit Trennlinien, Tabellen mit farbiger Kopfzeile.'],
+        'kompakt' => ['Kompakt', 'Titel links mit Linie, kleinere Schrift und engere Abstände – passt auf weniger Seiten.'],
+    ];
+    /** Wo der QR-Code zum Anmeldelink steht */
+    public const QR_POSITIONEN = [
+        'meldung' => 'beim Abschnitt „Meldung“',
+        'kopf' => 'oben bei den Logos',
+        'aus' => 'kein QR-Code',
+    ];
 
     public function __construct(private readonly Database $db) {}
 
@@ -72,7 +85,8 @@ final class AusschreibungService
      *
      * @param array<string, mixed> $turnier
      * @return array{titel: ?string, untertitel: ?string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
-     *               logos: ?list<string>, blass: int, oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string, texte: array<string, string>, aus: list<string>}
+     *               layout: string, qr: string, logos: ?list<string>, blass: int, oeffentlich: bool, gruppen: bool, gruppen_hinweis: ?string,
+     *               texte: array<string, string>, aus: list<string>}
      */
     public static function einstellungen(array $turnier): array
     {
@@ -91,6 +105,8 @@ final class AusschreibungService
             'farbe_akzent' => self::farbe($e['farbe_akzent'] ?? null) ?? self::FARBE_AKZENT,
             'schrift_titel' => self::schrift($e['schrift_titel'] ?? null),
             'schrift_text' => self::schrift($e['schrift_text'] ?? null),
+            'layout' => self::auswahl($e['layout'] ?? null, self::LAYOUTS),
+            'qr' => self::auswahl($e['qr'] ?? null, self::QR_POSITIONEN),
             'logos' => isset($e['logos']) && is_array($e['logos']) ? array_values(array_intersect(array_keys(LogoService::ARTEN), $e['logos'])) : null,
             'blass' => max(self::BLASS_MIN, min(self::BLASS_MAX, (int) ($e['blass'] ?? self::BLASS_STANDARD))),
             'oeffentlich' => !empty($e['oeffentlich']),
@@ -171,12 +187,13 @@ final class AusschreibungService
     }
 
     /**
-     * Alles für die Anzeige: Titel, Farben, sichtbare Abschnitte, Gruppentabellen.
+     * Alles für die Anzeige: Titel, Farben, sichtbare Abschnitte, Gruppentabellen, QR-Code zum Anmeldelink.
+     * Der QR-Code braucht eine vollständige Adresse (öffentliche Adresse in der Konfiguration); mit einem relativen Link entfällt er.
      *
      * @param array<string, mixed> $turnier
      * @return array{titel: string, untertitel: string, farbe_titel: string, farbe_akzent: string, schrift_titel: string, schrift_text: string,
-     *               logos: list<string>, hintergrund: bool, blass: int,
-     *               abschnitte: list<array{titel: string, text: string}>, nach: list<array{titel: string, text: string}>,
+     *               layout: string, qr: string, qr_svg: string, anmeldelink: string, logos: list<string>, hintergrund: bool, blass: int,
+     *               abschnitte: list<array{schluessel: string, titel: string, text: string}>, nach: list<array{schluessel: string, titel: string, text: string}>,
      *               gruppen: bool, gruppen_hinweis: string, einzel: list<array<string, string>>, mannschaft: list<array<string, string>>, exklusiv: list<string>}
      */
     public function ansicht(array $turnier, string $anmeldeLink, string $datenschutzLink, bool $ohneHintergrund = false): array
@@ -189,7 +206,7 @@ final class AusschreibungService
             $a = [];
             foreach ($liste as $k => $titel) {
                 if (!in_array($k, $e['aus'], true) && $text($k) !== '') {
-                    $a[] = ['titel' => t($titel), 'text' => $text($k)];
+                    $a[] = ['schluessel' => $k, 'titel' => t($titel), 'text' => $text($k)];
                 }
             }
             return $a;
@@ -204,6 +221,12 @@ final class AusschreibungService
                 $einzel[] = $zeile;
             }
         }
+        $abschnitteVor = $abschnitte(self::ABSCHNITTE);
+        $qr = self::istAbsolut($anmeldeLink) ? $e['qr'] : 'aus';
+        // Abschnitt „Meldung“ ausgeblendet oder leer: QR-Code oben zeigen
+        if ($qr === 'meldung' && !in_array('meldung', array_column($abschnitteVor, 'schluessel'), true)) {
+            $qr = 'kopf';
+        }
         return [
             'titel' => trim($e['titel'] ?? $v['titel']),
             'untertitel' => trim($e['untertitel'] ?? $v['untertitel']),
@@ -211,10 +234,14 @@ final class AusschreibungService
             'farbe_akzent' => $e['farbe_akzent'],
             'schrift_titel' => self::SCHRIFTEN[$e['schrift_titel']][1],
             'schrift_text' => self::SCHRIFTEN[$e['schrift_text']][1],
+            'layout' => $e['layout'],
+            'qr' => $qr,
+            'qr_svg' => $qr === 'aus' ? '' : QrCode::svg($anmeldeLink),
+            'anmeldelink' => $anmeldeLink,
             'logos' => array_values(array_filter($e['logos'] ?? array_keys(LogoService::ARTEN), static fn(string $art) => isset($vorhanden[$art]))),
             'hintergrund' => !$ohneHintergrund && isset($vorhanden[LogoService::AUSSCHREIBUNG]),
             'blass' => $e['blass'],
-            'abschnitte' => $abschnitte(self::ABSCHNITTE),
+            'abschnitte' => $abschnitteVor,
             'nach' => $abschnitte(self::NACH_GRUPPEN),
             'gruppen' => $e['gruppen'] && $klassen !== [],
             'gruppen_hinweis' => trim($e['gruppen_hinweis'] ?? $v['gruppen_hinweis']),
@@ -281,6 +308,8 @@ final class AusschreibungService
             'farbe_akzent' => $farbeAkzent,
             'schrift_titel' => self::schrift($post['schrift_titel'] ?? null),
             'schrift_text' => self::schrift($post['schrift_text'] ?? null),
+            'layout' => self::auswahl($post['layout'] ?? null, self::LAYOUTS),
+            'qr' => self::auswahl($post['qr'] ?? null, self::QR_POSITIONEN),
             'logos' => array_values(array_intersect(array_keys(LogoService::ARTEN), array_map('strval', array_filter((array) ($post['logos'] ?? []), 'is_scalar')))),
             'blass' => max(self::BLASS_MIN, min(self::BLASS_MAX, (int) text_wert($post['blass'] ?? self::BLASS_STANDARD))),
             'oeffentlich' => !empty($post['oeffentlich']),
@@ -300,6 +329,23 @@ final class AusschreibungService
     {
         $w = text_wert($wert);
         return isset(self::SCHRIFTEN[$w]) ? $w : 'standard';
+    }
+
+    /**
+     * Schlüssel aus einer festen Liste, sonst der erste (Standard).
+     *
+     * @param array<string, mixed> $liste
+     */
+    public static function auswahl(mixed $wert, array $liste): string
+    {
+        $w = text_wert($wert);
+        return isset($liste[$w]) ? $w : (string) array_key_first($liste);
+    }
+
+    /** Vollständige http(s)-Adresse (nur dann taugt sie für einen QR-Code auf Papier). */
+    public static function istAbsolut(string $link): bool
+    {
+        return preg_match('#^https?://[^/\s]+#i', $link) === 1;
     }
 
     /** Hex-Farbe #rrggbb (klein), sonst null – wird ungeprüft in style-Attribute geschrieben, daher streng. */
