@@ -200,14 +200,34 @@ final class Database
                 $this->transaktionsTiefe--;
             }
         }
-        $this->pdo->beginTransaction();
+        // SQLite: Schreibsperre gleich zu Beginn holen (BEGIN IMMEDIATE). PDO beginnt sonst „deferred“ –
+        // liest die Transaktion erst und schreibt dann, scheitert sie bei parallelen Schreibern sofort mit
+        // „database is locked“, ohne busy_timeout abzuwarten (Hallen-Server mit mehreren Workern bzw. Apache)
+        $sqlite = $this->driver === 'sqlite';
+        if ($sqlite) {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+        } else {
+            $this->pdo->beginTransaction();
+        }
         $this->transaktionsTiefe = 1;
         try {
             $ergebnis = $arbeit();
-            $this->pdo->commit();
+            if ($sqlite) {
+                $this->pdo->exec('COMMIT');
+            } else {
+                $this->pdo->commit();
+            }
             return $ergebnis;
         } catch (Throwable $e) {
-            $this->pdo->rollBack();
+            if (!$sqlite) {
+                $this->pdo->rollBack();
+            } else {
+                try {
+                    $this->pdo->exec('ROLLBACK');
+                } catch (Throwable) {
+                    // SQLite hat bei manchen Fehlern schon selbst zurückgerollt – den eigentlichen Fehler melden
+                }
+            }
             throw $e;
         } finally {
             $this->transaktionsTiefe = 0;
