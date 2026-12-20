@@ -10,7 +10,7 @@ use Wettkampf\Kern\Db\Database;
  * Ersteinrichtung (OWASP A01): Solange es kein Konto gibt, darf nur das erste Leitungskonto
  * anlegen, wer den Einrichtungscode kennt. Der Code steht in einer Datei unter data/ (nicht
  * über das Web erreichbar) – wer Zugriff auf die Dateien der Installation hat, darf einrichten.
- * Ausnahme: Aufruf über den integrierten PHP-Server vom eigenen Rechner (start-lokal.bat).
+ * Ausnahme: Hallen-Rechner, Aufruf vom eigenen Rechner (integrierter PHP-Server bzw. Apache des Windows-Pakets).
  */
 final class Einrichtung
 {
@@ -22,10 +22,22 @@ final class Einrichtung
         return (int) $this->db->wert('SELECT COUNT(*) FROM benutzer') === 0;
     }
 
-    /** Integrierter PHP-Server, Aufruf vom selben Rechner: kein Code nötig. */
-    public static function lokalerServer(): bool
+    /**
+     * Hallen-Rechner, Aufruf vom selben Rechner: kein Code nötig. Gilt für den integrierten PHP-Server
+     * (start-lokal.bat/.sh) und für Apache aus dem Windows-Hallenpaket – dessen Konfiguration setzt die
+     * Server-Variable WETTKAMPF_HALLE (SetEnv; per HTTP-Header nicht setzbar, Header landen als HTTP_…).
+     * Auf anderen Webservern bleibt der Code Pflicht, auch hinter einem Proxy auf demselben Rechner.
+     *
+     * @param array<string, mixed>|null $server Standard: $_SERVER
+     */
+    public static function lokalerServer(string $sapi = PHP_SAPI, ?array $server = null): bool
     {
-        return PHP_SAPI === 'cli-server' && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+        $server ??= $_SERVER;
+        if (!in_array($server['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+            return false;
+        }
+        return $sapi === 'cli-server'
+            || ($sapi === 'apache2handler' && ($server['WETTKAMPF_HALLE'] ?? '') === 'windows');
     }
 
     /** Einrichtungscode; legt die Datei beim ersten Aufruf an. */

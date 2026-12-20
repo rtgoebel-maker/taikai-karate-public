@@ -72,9 +72,13 @@ composer install --no-dev --optimize-autoloader
 
 **Linux-Rechner in der Halle als Dauerbetrieb** (startet mit dem Einschalten, Port 80): `sudo ./dienste-einrichten.sh`.
 
+**Fertige Hallen-Pakete** (ohne Composer, mit allem für den Rechner in der Halle) unter [Releases](https://github.com/rtgoebel-maker/taikai-karate-public/releases):
+- **Windows:** `wettkampf-halle-windows-<Version>.zip` bringt PHP und den Webserver Apache mit – entpacken, `start-windows.bat` zum Ausprobieren oder `dienste-einrichten.bat` für den Dauerbetrieb als Windows-Dienst, Update mit `update-halle.bat` (auch vom USB-Stick). Anleitung `docs/HALLE-WINDOWS.md` im Paket.
+- **Linux:** `wettkampf-halle-<Version>.zip` – Anleitung `docs/HALLE-LINUX.md` im Paket.
+
 **Aktualisieren:** `git pull` und danach `composer install --no-dev --optimize-autoloader`. Datenbank-Änderungen spielt die Software beim nächsten Aufruf selbst ein; vorher eine Sicherung anlegen (Menü „Sicherung“).
 
-**Ersteinrichtung:** Beim ersten Aufruf erscheint `/setup`. Dort das Konto der Wettkampfleitung anlegen; der Einrichtungscode steht in der Datei `data/einrichtung.token` auf dem Server. Danach führt der Assistent Schritt für Schritt durch Turnier, Klassen, Teilnehmer, Auslosung und Tatami-Plan; eine Hilfe ist eingebaut.
+**Ersteinrichtung:** Beim ersten Aufruf erscheint `/setup`. Dort das Konto der Wettkampfleitung anlegen; der Einrichtungscode steht in der Datei `data/einrichtung.token` auf dem Server (am Hallen-Rechner selbst über `localhost` ist er nicht nötig). Danach führt der Assistent Schritt für Schritt durch Turnier, Klassen, Teilnehmer, Auslosung und Tatami-Plan; eine Hilfe ist eingebaut.
 
 **Zum Ausprobieren:** Unter **System → Demo-Modus** lassen sich Demo-Turniere mit erfundenen Teilnehmern in jeder Phase anlegen; alternativ legt `php bin/demodaten.php` ein Demo-Turnier mit 150 erfundenen Teilnehmern an.
 
