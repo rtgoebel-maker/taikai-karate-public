@@ -13,6 +13,8 @@ use Wettkampf\Kern\Uuid;
  *   {{FK}}   Typ einer Fremdschlüssel-Spalte
  *   {{GROSSTEXT}} langer Text, z. B. Bilddaten (MySQL: MEDIUMTEXT, da TEXT nur 64 KB fasst)
  *   {{OPTS}} Tabellenoptionen (MySQL: InnoDB, utf8mb4)
+ *   {{NUR_MYSQL}} am Zeilenanfang: Anweisung nur unter MySQL (SQLite prüft Längen von VARCHAR nicht und kennt kein
+ *            MODIFY) – unter SQLite wird die Zeile zum Kommentar
  */
 final class Migrator
 {
@@ -22,12 +24,14 @@ final class Migrator
             '{{FK}}' => 'INTEGER',
             '{{GROSSTEXT}}' => 'TEXT',
             '{{OPTS}}' => '',
+            '{{NUR_MYSQL}}' => '-- ',
         ],
         'mysql' => [
             '{{PK}}' => 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY',
             '{{FK}}' => 'INT UNSIGNED',
             '{{GROSSTEXT}}' => 'MEDIUMTEXT',
             '{{OPTS}}' => ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+            '{{NUR_MYSQL}}' => '',
         ],
     ];
 
