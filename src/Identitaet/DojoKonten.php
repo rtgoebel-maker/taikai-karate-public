@@ -25,21 +25,26 @@ final class DojoKonten
 {
     public const ZWECK_BESTAETIGEN = 'bestaetigen';
     public const ZWECK_PASSWORT = 'passwort';
+    /** neue E-Mail-Adresse eines bestehenden Kontos (Spalte email) */
+    public const ZWECK_EMAIL = 'email';
     private const BESTAETIGEN_STUNDEN = 72;
     private const PASSWORT_MINUTEN = 60;
+    private const EMAIL_STUNDEN = 24;
     private const UNBESTAETIGT_TAGE = 7;
 
     public function __construct(private readonly Database $db) {}
 
     /**
      * Konto bei der Online-Anmeldung anlegen bzw. mit einem noch unbestätigten Konto derselben Adresse verbinden.
-     * Gibt es schon ein bestätigtes Konto zur Adresse, geht nur ein Hinweis per Mail hinaus (keine Verknüpfung –
+     * Gibt es schon ein bestätigtes Konto zur Adresse, steht nur ein Hinweis in der Mail (keine Verknüpfung –
      * die Anmeldung erscheint dort trotzdem, weil sie dieselbe E-Mail-Adresse trägt).
+     * Den Bestätigungslink enthält die Eingangsbestätigung der Anmeldung (Meldung\Adressbestaetigung).
      *
      * @param array<string, mixed> $daten konto_vorname, konto_nachname, konto_passwort, konto_passwort2
      * @param string $ablauf Konto gültig bis (Y-m-d)
+     * @return array{konto: int|null, mail: string} neues bzw. erneuertes Konto (wartet auf Bestätigung) und Text für die Mail
      */
-    public function anlegenFuerAnmeldung(array $daten, string $email, string $anmeldungUuid, string $ablauf, string $turnierName, Postausgang $post): void
+    public function anlegenFuerAnmeldung(array $daten, string $email, string $anmeldungUuid, string $ablauf, string $turnierName, Postausgang $post): array
     {
         $passwort = text_wert($daten['konto_passwort'] ?? '');
         if ($passwort !== text_wert($daten['konto_passwort2'] ?? '')) {
@@ -51,18 +56,16 @@ final class DojoKonten
         $vorhanden = $this->db->eine('SELECT id, bestaetigung_offen, aktiv FROM benutzer WHERE email = ?', [$email]);
 
         if ($vorhanden !== null && !(int) $vorhanden['bestaetigung_offen']) {
-            if ((int) $vorhanden['aktiv']) {
-                $post->einreihen($email, t('Ihr Konto – {turnier}', ['turnier' => $turnierName]), t('Guten Tag,') . "\n\n"
-                    . t('bei der Online-Anmeldung zu „{turnier}“ wurde ein Konto für diese E-Mail-Adresse gewünscht. Für diese Adresse gibt es bereits ein Konto, deshalb wurde kein neues angelegt. Ihre Anmeldung ist trotzdem eingegangen – den Bearbeitungsstand sehen Sie jederzeit über den Bearbeitungslink aus der Eingangsbestätigung.', ['turnier' => $turnierName]) . "\n\n"
-                    . t('Zum bestehenden Konto: {link} (Passwort vergessen? {link_vergessen})', ['link' => $post->link('login'), 'link_vergessen' => $post->link('passwort-vergessen')]) . "\n" . self::fuss(), 'konto_vorhanden');
-            }
-            return;
+            return ['konto' => null, 'mail' => !(int) $vorhanden['aktiv'] ? ''
+                : t('bei der Online-Anmeldung zu „{turnier}“ wurde ein Konto für diese E-Mail-Adresse gewünscht. Für diese Adresse gibt es bereits ein Konto, deshalb wurde kein neues angelegt. Ihre Anmeldung ist trotzdem eingegangen – den Bearbeitungsstand sehen Sie jederzeit über den Bearbeitungslink aus der Eingangsbestätigung.', ['turnier' => $turnierName]) . "\n"
+                . t('Zum bestehenden Konto: {link} (Passwort vergessen? {link_vergessen})', ['link' => $post->link('login'), 'link_vergessen' => $post->link('passwort-vergessen')])];
         }
 
         $id = $this->db->transaktion(function () use ($vorhanden, $daten, $email, $passwort, $ablauf) {
             if ($vorhanden !== null) {
-                $id = (int) $vorhanden['id']; // unbestätigtes Konto: Angaben erneuern, neuer Link
+                $id = (int) $vorhanden['id']; // unbestätigtes Konto: Angaben erneuern; ältere Links gelten nicht mehr
                 $this->db->update('benutzer', ['passwort_hash' => password_hash($passwort, PASSWORD_DEFAULT)], ['id' => $id]);
+                $this->db->delete('konto_token', ['benutzer_id' => $id]);
             } else {
                 $id = (new Konten($this->db))->anlegen([
                     'email' => $email, 'vorname' => $daten['konto_vorname'] ?? '', 'nachname' => $daten['konto_nachname'] ?? '',
@@ -73,13 +76,8 @@ final class DojoKonten
             return $id;
         });
         $this->verknuepfen($id, $anmeldungUuid);
-        $token = $this->token($id, self::ZWECK_BESTAETIGEN, self::BESTAETIGEN_STUNDEN * 60);
-        $post->einreihen($email, t('Bitte E-Mail-Adresse bestätigen – {turnier}', ['turnier' => $turnierName]), t('Guten Tag,') . "\n\n"
-            . t('bei der Online-Anmeldung zu „{turnier}“ wurde ein Konto für diese E-Mail-Adresse angelegt. Bitte bestätigen Sie die Adresse innerhalb von {stunden} Stunden mit diesem Link:', ['turnier' => $turnierName, 'stunden' => self::BESTAETIGEN_STUNDEN]) . "\n\n"
-            . $post->link('konto/bestaetigen/' . $token) . "\n\n"
-            . t('Danach können Sie sich mit Ihrer E-Mail-Adresse und Ihrem Passwort anmelden und sehen unter „Meine Meldungen“ jederzeit den Bearbeitungsstand Ihrer Anmeldung.') . "\n\n"
-            . t('Das Konto gilt bis {datum} und wird danach automatisch gelöscht. Für jedes weitere Turnier ist eine neue Anmeldung nötig (angemeldet verlängert sie das Konto).', ['datum' => datum_de(date('Y-m-d', (int) strtotime($ablauf)))]) . "\n\n"
-            . t('Sie haben kein Konto angelegt? Dann ignorieren Sie diese E-Mail – ohne Bestätigung wird es nach {tage} Tagen gelöscht.', ['tage' => self::UNBESTAETIGT_TAGE]) . "\n" . self::fuss(), 'konto_bestaetigen');
+        return ['konto' => $id, 'mail' => t('Derselbe Link bestätigt auch den gewünschten Dojo-Zugang. Danach melden Sie sich mit Ihrer E-Mail-Adresse und Ihrem Passwort an und sehen unter „Meine Meldungen“ jederzeit den Bearbeitungsstand. Ohne Bestätigung wird der Zugang nach {tage} Tagen gelöscht.', ['tage' => self::UNBESTAETIGT_TAGE]) . "\n"
+            . t('Das Konto gilt bis {datum} und wird danach automatisch gelöscht. Für jedes weitere Turnier ist eine neue Anmeldung nötig (angemeldet verlängert sie das Konto).', ['datum' => datum_de(date('Y-m-d', (int) strtotime($ablauf)))])];
     }
 
     /** Anmeldung einem Konto zuordnen (angemeldet abgeschickt bzw. bei der Kontoanlage). */
@@ -108,10 +106,72 @@ final class DojoKonten
     {
         $t = $this->tokenPruefen($token, self::ZWECK_BESTAETIGEN)
             ?? throw new FachFehler(t('Der Bestätigungslink ist ungültig oder abgelaufen. Einen neuen Link gibt es über „Passwort vergessen“.'));
-        $this->db->update('benutzer', ['bestaetigung_offen' => 0], ['id' => $t['benutzer_id']]);
-        $this->db->delete('konto_token', ['id' => $t['id']]);
-        (new Protokoll($this->db))->eintragen(null, 'benutzer', (int) $t['benutzer_id'], 'email_bestaetigt');
-        return (int) $t['benutzer_id'];
+        $id = (int) $t['benutzer_id'];
+        $this->freischalten($id);
+        // Die Adresse ist damit nachgewiesen: auch ihre Anmeldungen gelten als bestätigt (Einwilligungen nur über deren eigenen Link)
+        $this->db->query(
+            'UPDATE anmeldung_bestaetigung SET bestaetigt_am = ? WHERE bestaetigt_am IS NULL AND einladung IS NULL AND email = ?',
+            [date('Y-m-d H:i:s'), (string) $this->db->wert('SELECT email FROM benutzer WHERE id = ?', [$id])],
+        );
+        return $id;
+    }
+
+    /** Unbestätigtes Konto nutzbar machen: Die Adresse ist über einen Link nachgewiesen. */
+    public function freischalten(int $id): void
+    {
+        $this->db->update('benutzer', ['bestaetigung_offen' => 0], ['id' => $id]);
+        $this->db->delete('konto_token', ['benutzer_id' => $id, 'zweck' => self::ZWECK_BESTAETIGEN]);
+        (new Protokoll($this->db))->eintragen(null, 'benutzer', $id, 'email_bestaetigt');
+    }
+
+    /** Adresse zu einem gültigen Bestätigungslink (Konto bzw. neue Adresse), null = ungültig oder abgelaufen. */
+    public function adresseZumLink(string $token, string $zweck): ?string
+    {
+        $t = $this->tokenPruefen($token, $zweck);
+        return $t === null ? null : (string) ($t['email'] ?? $this->db->wert('SELECT email FROM benutzer WHERE id = ?', [$t['benutzer_id']]));
+    }
+
+    /**
+     * Neue E-Mail-Adresse eines Kontos: Link an die neue Adresse, bis dahin gilt die bisherige.
+     *
+     * @return bool false = Grenze je Empfänger erreicht, nichts verschickt
+     */
+    public function emailWechsel(int $id, string $neu, Postausgang $post): bool
+    {
+        $neu = (new Konten($this->db))->freieEmail($neu, $id);
+        return $this->db->transaktion(function () use ($id, $neu, $post): bool {
+            $token = $this->token($id, self::ZWECK_EMAIL, self::EMAIL_STUNDEN * 60, $neu);
+            return $post->einreihenOeffentlich($neu, t('Bitte neue E-Mail-Adresse bestätigen'), t('Guten Tag,') . "\n\n"
+                . t('diese Adresse soll künftig für ein Konto bei Taikai – Karate gelten. Bitte bestätigen Sie sie innerhalb von {stunden} Stunden mit diesem Link:', ['stunden' => self::EMAIL_STUNDEN]) . "\n\n"
+                . $post->link('konto/email/' . $token) . "\n\n"
+                . t('Bis dahin gilt die bisherige Adresse. Sie haben das nicht veranlasst? Dann ignorieren Sie diese E-Mail.') . "\n" . self::fuss(), 'konto_email_bestaetigen');
+        });
+    }
+
+    /** Neue Adresse, die noch auf die Bestätigung wartet. */
+    public function emailOffen(int $id): ?string
+    {
+        $email = $this->db->wert('SELECT email FROM konto_token WHERE benutzer_id = ? AND zweck = ? AND ablauf >= ?', [$id, self::ZWECK_EMAIL, date('Y-m-d H:i:s')]);
+        return is_string($email) ? $email : null;
+    }
+
+    /**
+     * Neue Adresse bestätigt: ab jetzt gilt sie.
+     *
+     * @return array{alt: string, neu: string}
+     */
+    public function emailBestaetigen(string $token): array
+    {
+        return $this->db->transaktion(function () use ($token): array {
+            $t = $this->tokenPruefen($token, self::ZWECK_EMAIL);
+            $alt = $t === null ? null : $this->db->wert('SELECT email FROM benutzer WHERE id = ? AND aktiv = 1', [$t['benutzer_id']]);
+            if ($t === null || $alt === null) {
+                throw new FachFehler(t('Der Bestätigungslink ist ungültig oder abgelaufen. Bitte die Adresse unter „Konto & Sicherheit“ erneut ändern.'));
+            }
+            $neu = (string) $t['email'];
+            (new Konten($this->db))->emailSetzen((int) $t['benutzer_id'], $neu);
+            return ['alt' => (string) $alt, 'neu' => $neu];
+        });
     }
 
     /**
@@ -179,12 +239,12 @@ final class DojoKonten
     }
 
     /** Neues Einmal-Token (ältere desselben Zwecks verfallen). @return string Klartext für den Link */
-    private function token(int $benutzerId, string $zweck, int $minuten): string
+    private function token(int $benutzerId, string $zweck, int $minuten, ?string $email = null): string
     {
         $this->db->query('DELETE FROM konto_token WHERE benutzer_id = ? AND zweck = ?', [$benutzerId, $zweck]);
         $token = bin2hex(random_bytes(32));
         $this->db->insert('konto_token', [
-            'benutzer_id' => $benutzerId, 'zweck' => $zweck, 'token_hash' => hash('sha256', $token),
+            'benutzer_id' => $benutzerId, 'zweck' => $zweck, 'email' => $email, 'token_hash' => hash('sha256', $token),
             'ablauf' => date('Y-m-d H:i:s', time() + $minuten * 60), 'erstellt_am' => date('Y-m-d H:i:s'),
         ]);
         return $token;

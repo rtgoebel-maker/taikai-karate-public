@@ -346,4 +346,6 @@ return [
     'Die Statusseite wird 1 Tag nach dem Turnier abgeschaltet.' => 'The status page is switched off 1 day after the tournament.',
     'Dojo-Zugang (freiwillig): Name, E-Mail-Adresse, Telefon, Passwort (nur als Hash), ggf. zweiter Faktor. Der Zugang wird 1 Monat nach dem Turnier automatisch gelöscht.' => 'Dojo account (optional): name, email address, phone, password (stored only as a hash), second factor if set up. The account is deleted automatically 1 month after the tournament.',
     'Dojo-Zugänge werden 1 Monat nach dem Turnier gelöscht, unbestätigte nach 7 Tagen.' => 'Dojo accounts are deleted 1 month after the tournament, unconfirmed ones after 7 days.',
+    'Eingeladen wird nur, wer seine E-Mail-Adresse über den Link in der Eingangsbestätigung bestätigt hat; auch der Zeitpunkt der Bestätigung wird gespeichert. Ohne Bestätigung verwerfen wir die Einwilligung nach {tage} Tagen.' => 'Only those who have confirmed their email address via the link in the acknowledgement are invited; the time of confirmation is also stored. Without confirmation we discard the consent after {tage} days.',
+    'E-Mail-Adresse bestätigt: {zeit}.' => 'Email address confirmed: {zeit}.',
 ];

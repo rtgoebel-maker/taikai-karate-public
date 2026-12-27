@@ -111,7 +111,8 @@ final class Auskunft
         $anmeldungen = [];
         $turniere = [];
         foreach ($this->db->alle(
-            'SELECT a.*, t.name AS turnier, t.datum FROM anmeldung a JOIN turnier t ON t.id = a.turnier_id WHERE LOWER(a.email) = ? ORDER BY a.eingereicht_am',
+            'SELECT a.*, t.name AS turnier, t.datum, b.bestaetigt_am AS email_bestaetigt_am, b.einladung AS einladung_vorgemerkt FROM anmeldung a JOIN turnier t ON t.id = a.turnier_id
+               LEFT JOIN anmeldung_bestaetigung b ON b.anmeldung_uuid = a.uuid WHERE LOWER(a.email) = ? ORDER BY a.eingereicht_am',
             [$email],
         ) as $a) {
             $turniere[(int) $a['turnier_id']] = true;
@@ -119,6 +120,7 @@ final class Auskunft
             $anmeldungen[] = [
                 'turnier' => $a['turnier'], 'datum' => $a['datum'], 'dojo' => $a['dojo'], 'ansprechpartner' => $a['ansprechpartner'], 'email' => $a['email'],
                 'telefon' => $a['telefon'], 'bemerkung' => $a['bemerkung'], 'status' => $a['status'], 'eingereicht_am' => $a['eingereicht_am'],
+                'email_bestaetigt_am' => $a['email_bestaetigt_am'], 'einladung_vorgemerkt' => json_decode((string) $a['einladung_vorgemerkt'], true),
                 'betrag_cent' => (int) $a['aufforderung_cent'], 'bezahlt_cent' => (int) $a['bezahlt_cent'], 'bezahlt_am' => $a['bezahlt_am'],
                 'gemeldete_starter' => count((array) ($d['teilnehmer'] ?? [])), 'datenschutz_bestaetigt' => $d['datenschutz'] ?? null,
             ];
@@ -137,7 +139,7 @@ final class Auskunft
             ];
         }
         $mails = $this->db->alle('SELECT betreff, anlass, erstellt_am, gesendet_am FROM mail_ausgang WHERE LOWER(empfaenger) = ? ORDER BY id', [$email]);
-        $einladung = $this->db->eine('SELECT email, name, dojo, herkunft, eingewilligt_am, fassung, zuletzt_eingeladen_am FROM einladung WHERE email = ?', [$email]);
+        $einladung = $this->db->eine('SELECT email, name, dojo, herkunft, eingewilligt_am, bestaetigt_am, fassung, zuletzt_eingeladen_am FROM einladung WHERE email = ?', [$email]);
         return ['erstellt_am' => date('Y-m-d H:i:s'), 'email' => $email, 'konten' => $konten, 'anmeldungen' => $anmeldungen, 'kampfrichter' => $kampfrichter, 'mails' => $mails, 'einladung' => $einladung,
             'turniere' => $this->turnierHinweise(array_keys($turniere))];
     }

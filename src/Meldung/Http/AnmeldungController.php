@@ -67,18 +67,37 @@ final class AnmeldungController extends Controller
             if ($kontoAnlegen) {
                 $this->kontoVorpruefen($request);
             }
+            $this->adressePruefen($request->text('email'));
             $code = $this->service()->einreichen($id, $request->post, null, Session::coachVerein());
-            $this->einladungUebernehmen($turnier, $request);
             $this->drossel()->zaehlen($this->absender($request), 3600);
         } catch (AnmeldungUngueltig $f) {
             return $this->formularSeite($turnier, null, $request->post, $f->fehler);
         }
         $anmeldung = $this->perCode($id, $code);
-        $hinweis = $this->konto($turnier, $anmeldung, $kontoAnlegen, $request);
-        $this->mails()?->eingegangen($turnier, $anmeldung);
+        [$hinweis, $kontoId, $mailZusatz] = $this->konto($turnier, $anmeldung, $kontoAnlegen, $request);
+        $mails = $this->mails();
+        $bestaetigung = $this->app->adressbestaetigung();
+        $einladung = $this->einladung($turnier, $request);
+        $token = null;
+        if ($mails !== null && !$this->eigeneAdresse($anmeldung)) {
+            $token = $bestaetigung->beginnen($anmeldung, $kontoId, $einladung);
+        } else {
+            if ($mails !== null) {
+                $bestaetigung->nachgewiesen($anmeldung);
+            }
+            if ($einladung !== null) {
+                $bestaetigung->einwilligen($anmeldung, $einladung);
+            }
+        }
+        $mailUnterwegs = $mails?->eingegangen($turnier, $anmeldung, $token, $mailZusatz);
         $this->erfolg(t('Vielen Dank – die Anmeldung ist eingegangen. Wie es weitergeht, zeigt der Bearbeitungsstand unten; die Zahlungsdaten stehen bei „Zahlungsaufforderung“.')
-            . ($this->mails() !== null ? t(' Eine Bestätigung mit dem Bearbeitungslink ist per E-Mail unterwegs.') : t(' Bitte diese Übersicht speichern und den Bearbeitungslink aufbewahren – darüber ist der Stand jederzeit abrufbar.'))
-            . $hinweis);
+            . match ($mailUnterwegs) {
+                true => $token === null
+                    ? t(' Eine Bestätigung mit dem Bearbeitungslink ist per E-Mail unterwegs.')
+                    : t(' Eine E-Mail mit Bestätigungslink ist unterwegs: Bitte bestätigen Sie damit Ihre Adresse – sonst erhalten Sie keine weiteren E-Mails zu dieser Anmeldung.'),
+                false => t(' An diese E-Mail-Adresse gingen zuletzt sehr viele Mails, deshalb kommt keine Bestätigung. Bitte diese Übersicht speichern und den Bearbeitungslink aufbewahren.'),
+                null => t(' Bitte diese Übersicht speichern und den Bearbeitungslink aufbewahren – darüber ist der Stand jederzeit abrufbar.'),
+            } . $hinweis);
         return $this->weiter("anmeldung/$id/$code/uebersicht");
     }
 
@@ -96,17 +115,31 @@ final class AnmeldungController extends Controller
             $this->einwilligungPruefen($request);
             $this->botPruefen($request);
             $this->drossel()->pruefen($this->absender($request), self::MAX_JE_STUNDE, 3600);
+            if (mb_strtolower($request->text('email')) !== mb_strtolower((string) $anmeldung['email'])) {
+                $this->adressePruefen($request->text('email'));
+            }
             $this->service()->einreichen($id, $request->post, $code);
-            $this->einladungUebernehmen($turnier, $request);
             $this->drossel()->zaehlen($this->absender($request), 3600);
         } catch (AnmeldungUngueltig $f) {
             return $this->formularSeite($turnier, $anmeldung, $request->post, $f->fehler);
         }
         $neu = $this->perCode($id, $code);
-        if ((int) $neu['aufforderung_version'] !== (int) $anmeldung['aufforderung_version']) {
-            $this->mails()?->neueAufforderung($turnier, $neu);
+        $mails = $this->mails();
+        $bestaetigung = $this->app->adressbestaetigung();
+        $einladung = $this->einladung($turnier, $request);
+        $neueAdresse = $mails !== null && mb_strtolower((string) $neu['email']) !== mb_strtolower((string) $anmeldung['email']);
+        if ($neueAdresse) {
+            $mails->eingegangen($turnier, $neu, $bestaetigung->beginnen($neu, null, $einladung)); // enthält auch die Zahlungsaufforderung
+        } else {
+            if ($einladung !== null) {
+                $bestaetigung->einwilligen($neu, $einladung);
+            }
+            if ((int) $neu['aufforderung_version'] !== (int) $anmeldung['aufforderung_version']) {
+                $mails?->neueAufforderung($turnier, $neu);
+            }
         }
-        $this->erfolg(t('Änderungen gespeichert – hier die aktuelle Übersicht. Hat sich das Startgeld geändert, gilt die neue Version der Zahlungsaufforderung.'));
+        $this->erfolg(t('Änderungen gespeichert – hier die aktuelle Übersicht. Hat sich das Startgeld geändert, gilt die neue Version der Zahlungsaufforderung.')
+            . ($neueAdresse ? t(' Bitte die neue E-Mail-Adresse über den Link in der E-Mail bestätigen.') : ''));
         return $this->weiter("anmeldung/$id/$code/uebersicht");
     }
 
@@ -151,12 +184,18 @@ final class AnmeldungController extends Controller
     public function zahlung(Request $request, int $id, int $anmeldungid): Response
     {
         $this->turnier($id);
+        $vorher = $this->service()->anmeldung($id, $anmeldungid);
         $this->service()->zahlungErfassen($id, $anmeldungid, $request->text('betrag'), $request->text('datum'), $request->text('notiz'));
-        $mails = $this->mails();
-        $mails?->zahlungEingegangen($this->turnier($id), $this->service()->anmeldung($id, $anmeldungid));
-        $this->erfolg($mails !== null
+        $nachher = $this->service()->anmeldung($id, $anmeldungid);
+        // Mehrfachklick bzw. nur Notiz geändert: keine weitere Mail an das Dojo
+        if ((int) $vorher['bezahlt_cent'] === (int) $nachher['bezahlt_cent'] && $vorher['bezahlt_am'] === $nachher['bezahlt_am']) {
+            $this->erfolg(t('Zahlungseingang gespeichert – Betrag und Datum sind unverändert.'));
+            return $this->weiter("turnier/$id/anmeldung/$anmeldungid");
+        }
+        $verschickt = $this->mails()?->zahlungEingegangen($this->turnier($id), $nachher);
+        $this->erfolg($verschickt === true
             ? t('Zahlungseingang erfasst – das Dojo sieht ihn auf seiner Anmeldeübersicht und erhält eine E-Mail.')
-            : t('Zahlungseingang erfasst – das Dojo sieht ihn auf seiner Anmeldeübersicht.'));
+            : t('Zahlungseingang erfasst – das Dojo sieht ihn auf seiner Anmeldeübersicht.') . self::ohneMail($verschickt));
         return $this->weiter("turnier/$id/anmeldung/$anmeldungid");
     }
 
@@ -173,7 +212,9 @@ final class AnmeldungController extends Controller
         $turnier = $this->turnier($id);
         $anmeldungen = $this->db->alle('SELECT * FROM anmeldung WHERE turnier_id = ? ORDER BY eingereicht_am DESC', [$id]);
         $service = $this->service();
+        $unbestaetigt = $this->app->adressbestaetigung()->offeneImTurnier($id);
         foreach ($anmeldungen as &$a) {
+            $a['email_offen'] = isset($unbestaetigt[(string) $a['uuid']]);
             $daten = json_decode((string) $a['daten'], true);
             $a['teilnehmer'] = count($daten['teilnehmer']);
             $a['teams'] = count($daten['teams']);
@@ -218,6 +259,7 @@ final class AnmeldungController extends Controller
             'zahlungVorFreigabe' => $this->service()->einstellungen($turnier)['zahlung_vor_freigabe'],
             'konten' => (new Konten($this->db))->zurAnmeldung((string) $anmeldung['uuid']),
             'eigenerVerein' => $this->service()->eigenerVerein($anmeldung, Session::coachVerein()),
+            'emailOffen' => $this->app->adressbestaetigung()->offen($anmeldung),
         ]);
     }
 
@@ -225,9 +267,9 @@ final class AnmeldungController extends Controller
     {
         $turnier = $this->turnier($id);
         $hinweise = $this->service()->freigeben($id, $anmeldungid, $request->post('konto_zuordnen') !== null);
-        $this->mails()?->freigegeben($turnier, $this->service()->anmeldung($id, $anmeldungid));
+        $verschickt = $this->mails()?->freigegeben($turnier, $this->service()->anmeldung($id, $anmeldungid));
         $this->erfolg(t('Anmeldung freigegeben – Teilnehmer und Teams wurden übernommen und den Klassen zugeordnet.')
-            . ($hinweise ? t(' Hinweise: {hinweise}', ['hinweise' => implode(' · ', $hinweise)]) : ''));
+            . ($hinweise ? t(' Hinweise: {hinweise}', ['hinweise' => implode(' · ', $hinweise)]) : '') . self::ohneMail($verschickt));
         return $this->weiter("turnier/$id/anmeldung/$anmeldungid");
     }
 
@@ -235,8 +277,8 @@ final class AnmeldungController extends Controller
     {
         $this->turnier($id);
         $this->service()->ablehnen($id, $anmeldungid, $request->text('grund'));
-        $this->mails()?->abgelehnt($this->turnier($id), $this->service()->anmeldung($id, $anmeldungid));
-        $this->erfolg(t('Anmeldung abgelehnt.'));
+        $verschickt = $this->mails()?->abgelehnt($this->turnier($id), $this->service()->anmeldung($id, $anmeldungid));
+        $this->erfolg(t('Anmeldung abgelehnt.') . self::ohneMail($verschickt));
         return $this->weiter("turnier/$id/anmeldung/$anmeldungid");
     }
 
@@ -266,6 +308,8 @@ final class AnmeldungController extends Controller
             'bearbeitbar' => $anmeldung['status'] === 'eingereicht' && $service->geschlossenGrund($turnier) === null,
             'zurueck' => $zurueck,
             'fuerDojo' => $fuerDojo,
+            'bestaetigungZiel' => $fuerDojo && $this->app->postausgang() !== null && $this->app->adressbestaetigung()->offen($anmeldung)
+                ? url("anmeldung/{$turnier['id']}/{$anmeldung['code']}/bestaetigung") : null,
             'rechnungLeitung' => $fuerDojo ? null : url("turnier/{$turnier['id']}/anmeldung/{$anmeldung['id']}/rechnung"),
         ]);
     }
@@ -303,7 +347,33 @@ final class AnmeldungController extends Controller
     private function mails(): ?AnmeldungMails
     {
         $post = $this->app->postausgang();
-        return $post === null ? null : new AnmeldungMails($this->db, $post);
+        return $post === null ? null : new AnmeldungMails($this->db, $post, $this->app->adressbestaetigung());
+    }
+
+    /** Zusatz für die Leitung, wenn die Mail an das Dojo ausfiel (false = Adresse nicht bestätigt, null = kein Versand eingerichtet). */
+    private static function ohneMail(?bool $verschickt): string
+    {
+        return $verschickt === false ? t(' Das Dojo erhält keine E-Mail, weil es seine Adresse noch nicht bestätigt hat.') : '';
+    }
+
+    /** Tippfehler in der Domain vor dem ersten Versand abfangen (Format prüft AnmeldungService). */
+    private function adressePruefen(string $email): void
+    {
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) !== false && !$this->app->mailEmpfangsfaehig($email)) {
+            throw new AnmeldungUngueltig([t('Die Adresse „{email}“ kann keine E-Mails empfangen – bitte die Schreibweise nach dem @ prüfen.', ['email' => $email])]);
+        }
+    }
+
+    /**
+     * Anmeldung mit dem eigenen Konto und dessen Adresse: schon nachgewiesen. Demo-Zugänge haben keine echte Adresse.
+     *
+     * @param array<string, mixed> $anmeldung
+     */
+    private function eigeneAdresse(array $anmeldung): bool
+    {
+        $ich = Session::benutzer()['id'] ?? null;
+        return $ich !== null && !Session::istDemo()
+            && $this->db->wert('SELECT email FROM benutzer WHERE id = ?', [$ich]) === Konten::email((string) $anmeldung['email']);
     }
 
     /** Bot-Schutz des öffentlichen Formulars; ein Verdacht kommt als Formularfehler (Eingaben bleiben erhalten). */
@@ -357,9 +427,9 @@ final class AnmeldungController extends Controller
      *
      * @param array<string, mixed> $turnier
      * @param array<string, mixed> $anmeldung
-     * @return string Zusatz für die Erfolgsmeldung
+     * @return array{string, int|null, string} Zusatz für die Erfolgsmeldung, neuer Zugang, Hinweis für die Mail
      */
-    private function konto(array $turnier, array $anmeldung, bool $anlegen, Request $request): string
+    private function konto(array $turnier, array $anmeldung, bool $anlegen, Request $request): array
     {
         $konten = new DojoKonten($this->db);
         $ablauf = (new SystemEinstellungen($this->db))->kontoAblauf((string) $turnier['datum']);
@@ -367,18 +437,18 @@ final class AnmeldungController extends Controller
         if ($ich !== null) {
             $konten->verknuepfen((int) $ich, (string) $anmeldung['uuid']);
             $konten->verlaengern((int) $ich, $ablauf);
-            return '';
+            return ['', null, ''];
         }
         $post = $this->app->postausgang();
         if (!$anlegen || $post === null) {
-            return '';
+            return ['', null, ''];
         }
         try {
-            $konten->anlegenFuerAnmeldung($request->post, (string) $anmeldung['email'], (string) $anmeldung['uuid'], $ablauf, (string) $turnier['name'], $post);
+            ['konto' => $kontoId, 'mail' => $mail] = $konten->anlegenFuerAnmeldung($request->post, (string) $anmeldung['email'], (string) $anmeldung['uuid'], $ablauf, (string) $turnier['name'], $post);
         } catch (FachFehler $f) {
-            return t(' Der Zugang konnte nicht angelegt werden: {fehler}', ['fehler' => $f->getMessage()]);
+            return [t(' Der Zugang konnte nicht angelegt werden: {fehler}', ['fehler' => $f->getMessage()]), null, ''];
         }
-        return t(' Für den Zugang kommt eine E-Mail mit einem Bestätigungslink – erst danach ist er nutzbar.');
+        return [t(' Auch der Zugang ist erst nach der Bestätigung nutzbar.'), $kontoId, $mail];
     }
 
     private function service(): AnmeldungService
@@ -395,7 +465,7 @@ final class AnmeldungController extends Controller
     private function absender(Request $request): string
     {
         $konto = Session::benutzer()['id'] ?? null;
-        return 'anmeldung:' . ($konto !== null ? 'konto:' . $konto : 'ip:' . $this->app->clientIp($request));
+        return 'anmeldung:' . ($konto !== null ? 'konto:' . $konto : 'ip:' . $this->app->clientAnschluss($request));
     }
 
     /** @return array<string, mixed> */
@@ -411,15 +481,15 @@ final class AnmeldungController extends Controller
     }
 
     /**
-     * Freiwillige Einwilligung in Einladungen (nur wenn angeboten und angekreuzt; nicht ankreuzen widerruft nichts).
+     * Angaben zur freiwilligen Einwilligung in Einladungen bzw. null (nur wenn angeboten und angekreuzt; nicht ankreuzen widerruft nichts).
      *
      * @param array<string, mixed> $turnier
+     * @return array<string, string>|null
      */
-    private function einladungUebernehmen(array $turnier, Request $request): void
+    private function einladung(array $turnier, Request $request): ?array
     {
-        if (Einladungen::angeboten($turnier) && $request->post('einladungen') !== null) {
-            $this->app->einladungen()->einwilligen($request->text('email'), $request->text('ansprechpartner'), $request->text('dojo'), $turnier);
-        }
+        return Einladungen::angeboten($turnier) && $request->post('einladungen') !== null
+            ? Einladungen::angaben($request->text('ansprechpartner'), $request->text('dojo'), $turnier) : null;
     }
 
     private function einwilligungPruefen(Request $request): void

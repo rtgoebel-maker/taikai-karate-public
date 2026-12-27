@@ -11,38 +11,48 @@ use Wettkampf\Kern\Mail\Postausgang;
 /**
  * E-Mails zum Bearbeitungsstand einer Online-Anmeldung an die angegebene Adresse: eingegangen (mit Bearbeitungslink
  * und Zahlungsaufforderung), neue Zahlungsaufforderung (geänderter Betrag), Zahlung eingegangen, freigegeben, abgelehnt.
+ * Solange die Adresse nicht bestätigt ist, geht nur die Eingangsbestätigung mit dem Bestätigungslink hinaus.
  * Reiner Text; eingereiht in den Postausgang, verschickt nach der Antwort.
  */
 final class AnmeldungMails
 {
-    public function __construct(private readonly Database $db, private readonly Postausgang $post) {}
+    public function __construct(private readonly Database $db, private readonly Postausgang $post, private readonly Adressbestaetigung $bestaetigung) {}
 
     /**
      * @param array<string, mixed> $turnier
      * @param array<string, mixed> $a
+     * @param string|null $token für den Bestätigungslink (Adressbestaetigung); null = Adresse schon nachgewiesen
+     * @param string $zusatz Hinweis zum Dojo-Zugang
+     * @return bool false = Grenze je Empfänger erreicht, nichts verschickt
      */
-    public function eingegangen(array $turnier, array $a): void
+    public function eingegangen(array $turnier, array $a, ?string $token = null, string $zusatz = ''): bool
     {
-        $this->senden(
+        return $this->senden(
             $turnier,
             $a,
             t('Anmeldung eingegangen'),
             'anmeldung_eingegangen',
-            t('vielen Dank – Ihre Anmeldung ist eingegangen.') . "\n\n" . $this->zusammenfassung($a) . $this->zahlung($turnier, $a)
+            t('vielen Dank – Ihre Anmeldung ist eingegangen.') . "\n\n"
+            . ($token === null ? '' : t('BITTE BESTÄTIGEN: Mit diesem Link bestätigen Sie Ihre E-Mail-Adresse. Ohne Bestätigung schicken wir Ihnen keine weiteren E-Mails zu dieser Anmeldung:') . "\n"
+                . $this->post->link('anmeldung-bestaetigen/' . $token) . "\n"
+                . t('Sie haben nichts angemeldet? Dann ignorieren Sie diese E-Mail.') . "\n\n")
+            . ($zusatz === '' ? '' : $zusatz . "\n\n") . $this->zusammenfassung($a) . $this->zahlung($turnier, $a)
             . (!empty($turnier['meldeschluss'])
                 ? t('Über Ihren persönlichen Bearbeitungslink sehen Sie jederzeit den Bearbeitungsstand und können die Anmeldung bis zur Freigabe bzw. bis zum Meldeschluss am {datum} ändern. Bitte nicht weitergeben:', ['datum' => self::datum((string) $turnier['meldeschluss'])])
                 : t('Über Ihren persönlichen Bearbeitungslink sehen Sie jederzeit den Bearbeitungsstand und können die Anmeldung bis zur Freigabe ändern. Bitte nicht weitergeben:'))
             . "\n" . $this->post->link("anmeldung/{$turnier['id']}/{$a['code']}") . "\n",
+            true,
         );
     }
 
     /**
      * @param array<string, mixed> $turnier
      * @param array<string, mixed> $a
+     * @return bool false = Adresse nicht bestätigt oder Grenze je Empfänger erreicht, nichts verschickt
      */
-    public function neueAufforderung(array $turnier, array $a): void
+    public function neueAufforderung(array $turnier, array $a): bool
     {
-        $this->senden(
+        return $this->senden(
             $turnier,
             $a,
             t('Neue Zahlungsaufforderung (Version {version})', ['version' => (int) $a['aufforderung_version']]),
@@ -50,14 +60,16 @@ final class AnmeldungMails
             t('Ihre Anmeldung wurde geändert, dadurch hat sich das Startgeld geändert. Maßgeblich ist ab jetzt diese Zahlungsaufforderung (Version {version}); bereits Gezahltes ist verrechnet.', ['version' => (int) $a['aufforderung_version']])
             . "\n\n" . $this->zusammenfassung($a) . $this->zahlung($turnier, $a)
             . t('Bearbeitungsstand und Übersicht:') . ' ' . $this->post->link("anmeldung/{$turnier['id']}/{$a['code']}/uebersicht") . "\n",
+            true,
         );
     }
 
     /**
      * @param array<string, mixed> $turnier
      * @param array<string, mixed> $a
+     * @return bool false = Adresse nicht bestätigt, nichts verschickt
      */
-    public function zahlungEingegangen(array $turnier, array $a): void
+    public function zahlungEingegangen(array $turnier, array $a): bool
     {
         $stand = (new AnmeldungService($this->db))->stand($a, $turnier);
         $text = $stand['bezahlt_voll']
@@ -65,7 +77,7 @@ final class AnmeldungMails
                 . ($stand['bezahlt'] > $stand['betrag'] ? t('Das Guthaben von {betrag} wird erstattet bzw. verrechnet.', ['betrag' => AnmeldungService::euro($stand['bezahlt'] - $stand['betrag'])]) . "\n" : '')
                 . t('Die Übersicht gilt als Anmelde- und Zahlungsbestätigung.') . "\n"
             : t('Wir haben {bezahlt} erhalten. Noch offen: {offen}.', ['bezahlt' => AnmeldungService::euro($stand['bezahlt']), 'offen' => AnmeldungService::euro($stand['offen'])]) . "\n" . $this->zahlung($turnier, $a);
-        $this->senden(
+        return $this->senden(
             $turnier,
             $a,
             $stand['bezahlt_voll'] ? t('Zahlung eingegangen') : t('Teilzahlung eingegangen'),
@@ -77,10 +89,11 @@ final class AnmeldungMails
     /**
      * @param array<string, mixed> $turnier
      * @param array<string, mixed> $a
+     * @return bool false = Adresse nicht bestätigt, nichts verschickt
      */
-    public function freigegeben(array $turnier, array $a): void
+    public function freigegeben(array $turnier, array $a): bool
     {
-        $this->senden(
+        return $this->senden(
             $turnier,
             $a,
             t('Anmeldung freigegeben'),
@@ -94,10 +107,11 @@ final class AnmeldungMails
     /**
      * @param array<string, mixed> $turnier
      * @param array<string, mixed> $a
+     * @return bool false = Adresse nicht bestätigt, nichts verschickt
      */
-    public function abgelehnt(array $turnier, array $a): void
+    public function abgelehnt(array $turnier, array $a): bool
     {
-        $this->senden(
+        return $this->senden(
             $turnier,
             $a,
             t('Anmeldung abgelehnt'),
@@ -110,17 +124,28 @@ final class AnmeldungMails
     /**
      * @param array<string, mixed> $turnier
      * @param array<string, mixed> $a
+     * @param bool $oeffentlich vom Dojo über das öffentliche Formular ausgelöst: je Empfänger begrenzt
+     * @return bool false = Adresse nicht bestätigt oder Grenze je Empfänger erreicht, nichts verschickt
      */
-    private function senden(array $turnier, array $a, string $anlass, string $art, string $inhalt): void
+    private function senden(array $turnier, array $a, string $anlass, string $art, string $inhalt, bool $oeffentlich = false): bool
     {
+        if ($art !== 'anmeldung_eingegangen' && $this->bestaetigung->offen($a)) {
+            return false;
+        }
         $datum = self::datum((string) $turnier['datum']);
-        $text = t('Guten Tag {name},', ['name' => $a['ansprechpartner']]) . "\n\n" . $inhalt
+        $name = Postausgang::ohneLinks((string) $a['ansprechpartner']);
+        $text = ($name === '' ? t('Guten Tag,') : t('Guten Tag {name},', ['name' => $name])) . "\n\n" . $inhalt
             . "\n" . ($turnier['ort']
                 ? t('Turnier: {name} am {datum} in {ort}', ['name' => $turnier['name'], 'datum' => $datum, 'ort' => $turnier['ort']])
                 : t('Turnier: {name} am {datum}', ['name' => $turnier['name'], 'datum' => $datum])) . "\n"
-            . t('Dojo: {dojo} · Anmelde-Nr. {nr}', ['dojo' => $a['dojo'], 'nr' => $a['id']]) . "\n"
+            . t('Dojo: {dojo} · Anmelde-Nr. {nr}', ['dojo' => Postausgang::ohneLinks((string) $a['dojo']), 'nr' => $a['id']]) . "\n"
             . "\n-- \n" . t('Diese Nachricht wurde automatisch von Taikai – Karate (Turniersoftware) verschickt. Sie erhalten sie, weil diese Adresse bei der Online-Anmeldung angegeben wurde.');
-        $this->post->einreihen((string) $a['email'], "$anlass – {$turnier['name']}", $text, $art, (int) $turnier['id']);
+        $betreff = "$anlass – {$turnier['name']}";
+        if ($oeffentlich) {
+            return $this->post->einreihenOeffentlich((string) $a['email'], $betreff, $text, $art, (int) $turnier['id']);
+        }
+        $this->post->einreihen((string) $a['email'], $betreff, $text, $art, (int) $turnier['id']);
+        return true;
     }
 
     /** Datum in der Sprache der Mail (14.03.2026 bzw. 14 Mar 2026). */
@@ -161,7 +186,7 @@ final class AnmeldungMails
             (int) $a['aufforderung_version'] > 1 ? t('ZAHLUNGSAUFFORDERUNG (Version {version})', ['version' => (int) $a['aufforderung_version']]) : t('ZAHLUNGSAUFFORDERUNG'),
             t('Zu überweisen:     {betrag}', ['betrag' => AnmeldungService::euro($stand['offen'])]) . ($stand['bezahlt'] > 0 ? t(' (bereits erhalten: {betrag})', ['betrag' => AnmeldungService::euro($stand['bezahlt'])]) : ''),
             t('Zahlbar bis:       {datum}', ['datum' => self::datum($frist)]),
-            t('Verwendungszweck:  {zweck}', ['zweck' => $rechnung->nummerAnmeldung($turnier, (int) $a['id']) . ' ' . $a['dojo']]),
+            t('Verwendungszweck:  {zweck}', ['zweck' => $rechnung->nummerAnmeldung($turnier, (int) $a['id']) . ' ' . Postausgang::ohneLinks((string) $a['dojo'])]),
         ];
         if ($z['absender'] !== '') {
             $zeilen[] = t('Empfänger:         {empfaenger}', ['empfaenger' => implode(', ', array_filter(array_map('trim', explode("\n", $z['absender']))))]);

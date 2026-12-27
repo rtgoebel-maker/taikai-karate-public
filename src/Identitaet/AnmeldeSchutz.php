@@ -6,6 +6,7 @@ namespace Wettkampf\Identitaet;
 
 use Wettkampf\Domain\FachFehler;
 use Wettkampf\Kern\Db\Database;
+use Wettkampf\Kern\IpAdresse;
 use Wettkampf\Kern\Protokoll;
 
 /**
@@ -13,7 +14,7 @@ use Wettkampf\Kern\Protokoll;
  * Durchprobieren). Gezählt wird je Ziel und IP in der Datenbank – ein neues Cookie hilft
  * also nicht. Nach MAX_VERSUCHE Fehlern ist das Ziel für diese IP gesperrt, mit jeder
  * weiteren Sperre länger (1, 2, 4 … höchstens 30 Minuten). Je Ziel statt je IP, weil sich in
- * der Halle oft alle Tablets eine öffentliche IP teilen.
+ * der Halle oft alle Tablets eine öffentliche IP teilen. Bei IPv6 zählt der Anschluss (/64-Netz), nicht die Einzeladresse.
  *
  * Zusätzlich je Ziel über alle IPs (SECURITY-FINDINGS Nr. 13): Wer die IP wechselt, umgeht die
  * Sperre sonst. Ab MAX_JE_ZIEL Fehlversuchen pro Stunde gilt für das Ziel eine kurze
@@ -46,7 +47,7 @@ final class AnmeldeSchutz
     public function pruefen(string $ziel, string $ip, ?int $jetzt = null): void
     {
         $jetzt ??= time();
-        foreach ([$ip, self::ALLE_IPS] as $wer) {
+        foreach ([IpAdresse::anschluss($ip), self::ALLE_IPS] as $wer) {
             $z = $this->db->eine('SELECT gesperrt_bis FROM anmelde_schutz WHERE schluessel = ?', [self::schluessel($ziel, $wer)]);
             $bis = $z['gesperrt_bis'] ?? null;
             if ($bis !== null && strtotime((string) $bis) > $jetzt) {
@@ -62,6 +63,7 @@ final class AnmeldeSchutz
     public function fehlschlag(string $ziel, string $ip, ?int $turnierId = null, ?int $jetzt = null): bool
     {
         $jetzt ??= time();
+        $ip = IpAdresse::anschluss($ip);
         $schluessel = self::schluessel($ziel, $ip);
         $this->aufraeumen($jetzt);
         return $this->db->transaktion(function () use ($schluessel, $ziel, $ip, $turnierId, $jetzt) {
@@ -85,7 +87,7 @@ final class AnmeldeSchutz
     /** Erfolgreiche Anmeldung: Zähler und Sperrstufe dieser IP zurücksetzen (der Zähler je Ziel läuft weiter). */
     public function erfolg(string $ziel, string $ip): void
     {
-        $this->db->delete('anmelde_schutz', ['schluessel' => self::schluessel($ziel, $ip)]);
+        $this->db->delete('anmelde_schutz', ['schluessel' => self::schluessel($ziel, IpAdresse::anschluss($ip))]);
     }
 
     /** Zähler je Ziel über alle IPs im Stundenfenster; ab MAX_JE_ZIEL kurze Zwangspause. */

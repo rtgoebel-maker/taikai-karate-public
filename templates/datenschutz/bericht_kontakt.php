@@ -67,7 +67,8 @@ $liste = static fn(array $zeilen, callable $text): string => implode('; ', array
         <p><?= te('Eingewilligt am {am} ({herkunft}, Textfassung {fassung}) als {name}, {dojo}; zuletzt eingeladen: {zuletzt}. Widerruf jederzeit – die Adresse wird dann gelöscht.', [
             'am' => $ei['eingewilligt_am'], 'herkunft' => $ei['herkunft'], 'fassung' => $ei['fassung'], 'name' => $ei['name'], 'dojo' => $ei['dojo'],
             'zuletzt' => (string) ($ei['zuletzt_eingeladen_am'] ?? '–'),
-        ]) ?></p>
+        ]) ?>
+            <?= te('E-Mail-Adresse bestätigt: {zeit}.', ['zeit' => (string) ($ei['bestaetigt_am'] ?? '–')]) ?></p>
     <?php else: ?><p><?= te('Keine.') ?></p><?php endif; ?>
 
     <h2><?= te('Versendete E-Mails ({anzahl})', ['anzahl' => count($bericht['mails'])]) ?></h2>

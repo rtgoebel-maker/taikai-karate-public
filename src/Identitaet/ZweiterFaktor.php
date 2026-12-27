@@ -6,6 +6,7 @@ namespace Wettkampf\Identitaet;
 
 use Wettkampf\Domain\FachFehler;
 use Wettkampf\Kern\Http\Session;
+use Wettkampf\Kern\Mail\Postausgang;
 use Wettkampf\Kern\Totp;
 
 /**
@@ -138,7 +139,7 @@ final class ZweiterFaktor
 
     public static function mailText(string $code, string $name): string
     {
-        return t('Guten Tag {name},', ['name' => $name]) . "\n\n"
+        return t('Guten Tag {name},', ['name' => Postausgang::ohneLinks($name)]) . "\n\n"
             . t('Ihr Anmeldecode für Taikai – Karate: {code}', ['code' => substr($code, 0, 3) . ' ' . substr($code, 3)]) . "\n\n"
             . t('Er gilt {minuten} Minuten und nur für diese Anmeldung.', ['minuten' => intdiv(self::GUELTIG_SEKUNDEN, 60)]) . "\n\n"
             . t('Sie haben sich gerade nicht angemeldet? Dann kennt jemand Ihr Passwort – bitte ändern Sie es umgehend') . "\n"
@@ -149,7 +150,7 @@ final class ZweiterFaktor
     /** Hinweis an den Kontoinhaber, wenn falsche Codes zur Sperre führten. */
     public static function warnText(string $name, string $linkVergessen): string
     {
-        return t('Guten Tag {name},', ['name' => $name]) . "\n\n"
+        return t('Guten Tag {name},', ['name' => Postausgang::ohneLinks($name)]) . "\n\n"
             . t('bei der Anmeldung mit Ihrem Konto wurde mehrmals ein falscher Code eingegeben. Die Code-Eingabe ist deshalb vorübergehend gesperrt.') . "\n\n"
             . t('Das waren nicht Sie? Dann kennt vermutlich jemand Ihr Passwort – bitte setzen Sie sofort ein neues: {link}', ['link' => $linkVergessen]) . "\n\n"
             . t('Haben Sie sich nur vertippt, warten Sie bitte kurz und melden sich dann erneut an.') . "\n"

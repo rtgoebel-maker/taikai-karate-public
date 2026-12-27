@@ -30,6 +30,8 @@ use Wettkampf\Kern\Http\Middleware\SicherheitsHeader;
 use Wettkampf\Kern\Http\Middleware\Zugang;
 use Wettkampf\Kern\BotSchutz;
 use Wettkampf\Kern\Instanz;
+use Wettkampf\Kern\IpAdresse;
+use Wettkampf\Kern\Mail\DomainPruefung;
 use Wettkampf\Kern\Mail\Postausgang;
 use Wettkampf\Kern\Tresor;
 use Wettkampf\Kommunikation\FeedbackMail;
@@ -201,6 +203,12 @@ final class App
         $header = $this->config['client_ip_header'] ?? null;
         $ip = is_string($header) && $header !== '' ? trim(explode(',', (string) $request->header(strtolower($header)))[0]) : '';
         return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : (string) ($_SERVER['REMOTE_ADDR'] ?? 'unbekannt');
+    }
+
+    /** Anschluss des Aufrufers für Zähler je IP: bei IPv6 das /64-Netz statt der Einzeladresse. */
+    public function clientAnschluss(Request $request): string
+    {
+        return IpAdresse::anschluss($this->clientIp($request));
     }
 
     /**
@@ -439,6 +447,18 @@ final class App
     public function einladungen(): \Wettkampf\Meldung\Einladungen
     {
         return new \Wettkampf\Meldung\Einladungen($this->db, $this->instanz()->schluessel());
+    }
+
+    /** E-Mail-Adressen der Online-Anmeldungen per Link bestätigen. */
+    public function adressbestaetigung(): \Wettkampf\Meldung\Adressbestaetigung
+    {
+        return new \Wettkampf\Meldung\Adressbestaetigung($this->db, $this->einladungen());
+    }
+
+    /** Kann die Domain der Adresse Mails empfangen? Nur bei echtem Versand (SMTP) geprüft – Hallen-Rechner und Tests fragen kein DNS. */
+    public function mailEmpfangsfaehig(string $email): bool
+    {
+        return ($this->mailKonfiguration()['mail']['transport'] ?? null) !== 'smtp' || (new DomainPruefung())->empfangsfaehig($email);
     }
 
     /** QR-Kopplung von Tisch- und Ausruf-Geräten (HMAC mit dem Schlüssel dieser Installation). */

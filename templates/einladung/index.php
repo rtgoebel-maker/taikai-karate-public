@@ -8,6 +8,7 @@
 use Wettkampf\Meldung\Einladungen;
 
 $this->layout('layout', ['titel' => t('Einladungen')]);
+$bestaetigt = count(array_filter($liste, static fn (array $z): bool => $z['bestaetigt_am'] !== null));
 $zeit = static fn (string $z): string => datum_de($z) . date(' H:i', (int) strtotime($z));
 ?>
 <p class="obertitel"><a href="<?= e(url('system')) ?>"><?= te('System') ?></a></p>
@@ -31,8 +32,8 @@ $zeit = static fn (string $z): string => datum_de($z) . date(' H:i', (int) strto
                     <td><?= e(datum_de($t['datum'])) ?></td>
                     <td><?= $versendet ? e($zeit((string) $versendet)) : '–' ?></td>
                     <td class="rechts">
-                        <?php if (!$versendet && $liste): ?>
-                            <form method="post" action="<?= e(url("einladungen/turnier/{$t['id']}")) ?>" data-bestaetigen="<?= te('Einladung zu „{name}“ an {n} Adressen senden?', ['name' => $t['name'], 'n' => count($liste)]) ?>" data-bestaetigen-ja="<?= te('Senden') ?>">
+                        <?php if (!$versendet && $bestaetigt > 0): ?>
+                            <form method="post" action="<?= e(url("einladungen/turnier/{$t['id']}")) ?>" data-bestaetigen="<?= te('Einladung zu „{name}“ an {n} Adressen senden?', ['name' => $t['name'], 'n' => $bestaetigt]) ?>" data-bestaetigen-ja="<?= te('Senden') ?>">
                                 <?= csrf_feld() ?><button class="knopf klein primaer" type="submit"><?= te('Einladung senden') ?></button></form>
                         <?php endif; ?>
                     </td>
@@ -41,7 +42,8 @@ $zeit = static fn (string $z): string => datum_de($z) . date(' H:i', (int) strto
             </tbody>
         </table>
         </div>
-        <p class="hilfe"><?= te('Die Mail enthält Name, Datum, Ort und Meldeschluss des Turniers, den Anmeldelink, die Datenschutzhinweise und den Abmeldelink. Je Turnier einmal.') ?></p>
+        <p class="hilfe"><?= te('Die Mail enthält Name, Datum, Ort und Meldeschluss des Turniers, den Anmeldelink, die Datenschutzhinweise und den Abmeldelink. Je Turnier einmal.') ?>
+            <?= te('Eingeladen werden nur Adressen, die per Link bestätigt sind ({n} von {alle}).', ['n' => $bestaetigt, 'alle' => count($liste)]) ?></p>
     <?php endif; ?>
 </section>
 
@@ -59,7 +61,7 @@ $zeit = static fn (string $z): string => datum_de($z) . date(' H:i', (int) strto
             <tbody>
             <?php foreach ($liste as $z): ?>
                 <tr>
-                    <td><?= e($z['email']) ?></td><td><?= e($z['name']) ?></td><td><?= e($z['dojo']) ?></td>
+                    <td><?= e($z['email']) ?><?= $z['bestaetigt_am'] === null ? ' <span class="tag warn">' . te('E-Mail nicht bestätigt') . '</span>' : '' ?></td><td><?= e($z['name']) ?></td><td><?= e($z['dojo']) ?></td>
                     <td class="klein"><?= e(datum_de((string) $z['eingewilligt_am'])) ?></td>
                     <td class="klein"><?= e($z['herkunft']) ?></td>
                     <td class="klein"><?= $z['zuletzt_eingeladen_am'] ? e(datum_de((string) $z['zuletzt_eingeladen_am'])) : '–' ?></td>

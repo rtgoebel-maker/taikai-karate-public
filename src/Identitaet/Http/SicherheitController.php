@@ -6,6 +6,7 @@ namespace Wettkampf\Identitaet\Http;
 
 use Wettkampf\Domain\FachFehler;
 use Wettkampf\Identitaet\AnmeldeSchutz;
+use Wettkampf\Identitaet\DojoKonten;
 use Wettkampf\Identitaet\Konten;
 use Wettkampf\Identitaet\KontoVertrauen;
 use Wettkampf\Kern\Drossel;
@@ -24,6 +25,8 @@ use Wettkampf\Kern\Totp;
 final class SicherheitController extends Controller
 {
     private const GEHEIMNIS = 'konto_app_geheimnis';
+    /** Passwort- und E-Mail-Wechsel je Konto in 24 Stunden */
+    private const MAX_WECHSEL = 5;
 
     public function index(Request $request): Response
     {
@@ -41,6 +44,7 @@ final class SicherheitController extends Controller
                 [$id],
             ) ?? [],
             'min' => Konten::MIN_PASSWORT,
+            'emailOffen' => (new DojoKonten($this->db))->emailOffen($id),
         ];
         if ($daten['appSeit'] === null) {
             $_SESSION[self::GEHEIMNIS] ??= Totp::geheimnis();
@@ -88,7 +92,7 @@ final class SicherheitController extends Controller
         return $this->seite('auth/wiederherstellung', ['codes' => $this->app->authenticatorApp()->wiederherstellungNeu($id), 'weiter' => url('konto/sicherheit')]);
     }
 
-    /** Eigene Angaben ändern; eine neue E-Mail-Adresse (= Anmeldename) nur mit Passwort, die alte Adresse wird informiert. */
+    /** Eigene Angaben ändern; eine neue E-Mail-Adresse (= Anmeldename) nur mit Passwort. Mit E-Mail-Versand gilt sie erst nach der Bestätigung (KontoController::emailBestaetigen). */
     public function angaben(Request $request): Response
     {
         $this->keinDemo();
@@ -96,15 +100,37 @@ final class SicherheitController extends Controller
         $neueEmail = Konten::email($request->text('email'));
         $bisher = (string) ($this->db->wert('SELECT email FROM benutzer WHERE id = ?', [$id]) ?? '');
         if ($neueEmail !== $bisher) {
+            $this->wechselPruefen($id);
             $this->passwortBestaetigt($request);
         }
         $konten = new Konten($this->db);
-        $alt = $konten->eigeneAngabenAendern($id, $request->post);
+        $post = $this->app->postausgang();
+        // ganz ohne bisherige Adresse (sehr alte Konten) gilt die neue sofort
+        $mitLink = $neueEmail !== $bisher && $bisher !== '' && $post !== null;
+        if ($mitLink) {
+            $konten->freieEmail($neueEmail, $id);
+            if (!$this->app->mailEmpfangsfaehig($neueEmail)) {
+                throw new FachFehler(t('Die Adresse „{email}“ kann keine E-Mails empfangen – bitte die Schreibweise nach dem @ prüfen.', ['email' => $neueEmail]));
+            }
+        }
+        $alt = $this->db->transaktion(function () use ($konten, $id, $request, $mitLink, $neueEmail, $bisher, $post): ?string {
+            $alt = $konten->eigeneAngabenAendern($id, ($mitLink ? ['email' => $bisher] : []) + $request->post);
+            if ($mitLink && !(new DojoKonten($this->db))->emailWechsel($id, $neueEmail, $post)) {
+                throw new FachFehler(t('An diese E-Mail-Adresse gingen zuletzt sehr viele Mails. Bitte in einer Stunde erneut versuchen.'));
+            }
+            return $alt;
+        });
         $rechte = $konten->rechte($id);
         if ($rechte !== null) {
             Session::rechteAktualisieren($rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo'], $rechte['kampfgericht']);
         }
+        if ($mitLink) {
+            $this->wechselZaehlen($id);
+            $this->erfolg(t('Angaben gespeichert. An {email} ist ein Bestätigungslink unterwegs – bis Sie ihn anklicken, gilt die bisherige Adresse.', ['email' => $neueEmail]));
+            return $this->weiter('konto/sicherheit');
+        }
         if ($alt !== null) {
+            $this->wechselZaehlen($id);
             $this->app->postausgang()?->einreihen($alt, t('E-Mail-Adresse geändert – Taikai – Karate'), self::hinweisText(
                 t('die E-Mail-Adresse Ihres Kontos wurde gerade auf {email} geändert. Mit ihr melden Sie sich künftig an.', ['email' => $neueEmail]),
             ), 'konto_email_geaendert');
@@ -122,9 +148,11 @@ final class SicherheitController extends Controller
             throw new FachFehler(t('Die beiden Eingaben des neuen Passworts stimmen nicht überein.'));
         }
         Konten::passwortPruefen($neu);
+        $this->wechselPruefen($this->ich());
         $id = $this->passwortBestaetigt($request);
         $konten = new Konten($this->db);
         $konten->passwortSetzen($id, $neu);
+        $this->wechselZaehlen($id);
         Session::passwortMerken($konten->passwortHash($id)); // diese Sitzung bleibt angemeldet, alle anderen enden
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
@@ -137,7 +165,22 @@ final class SicherheitController extends Controller
         return $this->weiter('konto/sicherheit');
     }
 
-    private static function hinweisText(string $was): string
+    /** Jeder Wechsel löst eine Mail aus, und die Adresse ist frei wählbar – ohne Grenze ließe sich ein fremdes Postfach fluten. */
+    private function wechselPruefen(int $id): void
+    {
+        try {
+            (new Drossel($this->db))->pruefen('konto-wechsel:' . $id, self::MAX_WECHSEL, 86400);
+        } catch (FachFehler) {
+            throw new FachFehler(t('Passwort und E-Mail-Adresse lassen sich zusammen höchstens {n}-mal in 24 Stunden ändern. Bitte später erneut versuchen.', ['n' => self::MAX_WECHSEL]));
+        }
+    }
+
+    private function wechselZaehlen(int $id): void
+    {
+        (new Drossel($this->db))->zaehlen('konto-wechsel:' . $id, 86400);
+    }
+
+    public static function hinweisText(string $was): string
     {
         return t('Guten Tag,') . "\n\n$was\n\n"
             . t('Das waren nicht Sie? Dann bitte sofort über „Passwort vergessen“ ein neues Passwort setzen und die Administration informieren.') . "\n"

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Wettkampf\Kern\Mail;
 
+use Wettkampf\Domain\FachFehler;
 use Wettkampf\Kern\Db\Database;
+use Wettkampf\Kern\Drossel;
 
 /**
  * E-Mail-Warteschlange: Nachrichten werden eingereiht und nach der Antwort an den Browser verschickt
@@ -15,6 +17,8 @@ use Wettkampf\Kern\Db\Database;
 final class Postausgang
 {
     public const MAX_VERSUCHE = 5;
+    /** Höchstens so viele Mails je Adresse und Stunde, die jemand ohne Anmeldung auslösen kann (einreihenOeffentlich) */
+    public const MAX_OEFFENTLICH = 10;
 
     public function __construct(
         private readonly Database $db,
@@ -75,6 +79,40 @@ final class Postausgang
         ]);
     }
 
+    /**
+     * Mail, die über ein öffentliches Formular an eine dort eingetippte Adresse geht: je Empfänger begrenzt, egal von wie vielen
+     * IP-Adressen – sonst ließe sich ein fremdes Postfach fluten.
+     *
+     * @return bool false = Grenze erreicht, nichts eingereiht
+     */
+    public function einreihenOeffentlich(string $empfaenger, string $betreff, string $text, string $anlass, ?int $turnierId = null): bool
+    {
+        // „name+zusatz@“ landet meist im selben Postfach wie „name@“
+        $ziel = 'mail-oeffentlich:' . preg_replace('/\+[^@]*@/', '@', mb_strtolower(trim($empfaenger)));
+        $drossel = new Drossel($this->db);
+        try {
+            $drossel->pruefen($ziel, self::MAX_OEFFENTLICH, 3600);
+        } catch (FachFehler) {
+            return false;
+        }
+        $drossel->zaehlen($ziel, 3600);
+        $this->einreihen($empfaenger, $betreff, $text, $anlass, $turnierId);
+        return true;
+    }
+
+    /**
+     * Frei eingegebenen Namen (Person, Dojo) für eine Mail entschärfen: einzeilig, höchstens 100 Zeichen, ohne Webadressen. Sonst
+     * könnte jemand über unsere Formulare Werbung oder Phishing-Links an fremde Adressen verschicken. „Dr.Maier“ wird „Dr. Maier“.
+     */
+    public static function ohneLinks(string $name): string
+    {
+        $name = preg_replace('/[\p{Z}\p{C}]+/u', ' ', mb_scrub($name)) ?? '';
+        $name = preg_replace('~[a-z][a-z0-9+.\-]*://\S*|\bwww\.\S*~iu', '', $name) ?? '';
+        // „boese.example“ machen Mailprogramme von selbst anklickbar – ein Leerzeichen nach dem Punkt verhindert das
+        $name = preg_replace('/(?<=[\p{L}\p{N}\-])\.(?=[\p{L}\p{N}\-]{2})/u', '. ', $name) ?? '';
+        return trim(mb_substr(trim(preg_replace('/ {2,}/', ' ', $name) ?? ''), 0, 100));
+    }
+
     /** @return list<array{name: string, mime: string, daten: string}> */
     private static function anhaenge(mixed $json): array
     {
@@ -119,7 +157,8 @@ final class Postausgang
                     $this->db->update('mail_ausgang', ['gesendet_am' => date('Y-m-d H:i:s', $jetzt), 'versuche' => (int) $m['versuche'] + 1, 'fehler' => null], ['id' => $m['id']]);
                     $anzahl++;
                 } catch (\Throwable $f) {
-                    $versuche = (int) $m['versuche'] + 1;
+                    // Adresse gibt es nicht: nicht weiter versuchen
+                    $versuche = $f instanceof Unzustellbar ? self::MAX_VERSUCHE : (int) $m['versuche'] + 1;
                     $this->db->update('mail_ausgang', [
                         'versuche' => $versuche,
                         'naechster_versuch' => date('Y-m-d H:i:s', $jetzt + 300 * 2 ** ($versuche - 1)),

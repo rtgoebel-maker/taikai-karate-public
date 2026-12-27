@@ -12,6 +12,7 @@ use Wettkampf\Kern\Http\Controller;
 use Wettkampf\Kern\Http\NichtGefunden;
 use Wettkampf\Kern\Http\Request;
 use Wettkampf\Kern\Http\Response;
+use Wettkampf\Kern\Http\Session;
 use Wettkampf\Kern\Mail\Postausgang;
 
 /**
@@ -23,6 +24,33 @@ final class KontoController extends Controller
     /** Höchstens so viele „Passwort vergessen“ je IP bzw. je Adresse und Stunde. */
     private const MAX_JE_IP = 10;
     private const MAX_JE_ADRESSE = 3;
+
+    /** Bestätigungslinks zeigen erst nur eine Seite: Virenscanner und Link-Vorschauen öffnen Links von selbst. */
+    public function bestaetigenFrage(Request $request, string $token): Response
+    {
+        $email = (new DojoKonten($this->db))->adresseZumLink($token, DojoKonten::ZWECK_BESTAETIGEN)
+            ?? throw new NichtGefunden(t('Der Bestätigungslink ist ungültig oder abgelaufen. Einen neuen Link gibt es über „Passwort vergessen“.'));
+        return $this->seite('auth/bestaetigen', ['email' => $email, 'ziel' => url("konto/bestaetigen/$token"),
+            'punkte' => [t('Dojo-Zugang – Sie können sich danach mit dieser Adresse und Ihrem Passwort anmelden')]]);
+    }
+
+    public function emailFrage(Request $request, string $token): Response
+    {
+        $email = (new DojoKonten($this->db))->adresseZumLink($token, DojoKonten::ZWECK_EMAIL)
+            ?? throw new NichtGefunden(t('Der Bestätigungslink ist ungültig oder abgelaufen. Bitte die Adresse unter „Konto & Sicherheit“ erneut ändern.'));
+        return $this->seite('auth/bestaetigen', ['email' => $email, 'ziel' => url("konto/email/$token"),
+            'punkte' => [t('Neue E-Mail-Adresse Ihres Kontos – mit ihr melden Sie sich künftig an')]]);
+    }
+
+    public function emailBestaetigen(Request $request, string $token): Response
+    {
+        ['alt' => $alt, 'neu' => $neu] = (new DojoKonten($this->db))->emailBestaetigen($token);
+        $this->app->postausgang()?->einreihen($alt, t('E-Mail-Adresse geändert – Taikai – Karate'), SicherheitController::hinweisText(
+            t('die E-Mail-Adresse Ihres Kontos wurde gerade auf {email} geändert. Mit ihr melden Sie sich künftig an.', ['email' => $neu]),
+        ), 'konto_email_geaendert');
+        $this->erfolg(t('Die neue E-Mail-Adresse ist bestätigt – künftig mit {email} anmelden.', ['email' => $neu]));
+        return $this->weiter(Session::benutzer() !== null ? 'konto/sicherheit' : 'login');
+    }
 
     public function bestaetigen(Request $request, string $token): Response
     {
@@ -43,7 +71,7 @@ final class KontoController extends Controller
         $this->app->botSchutz()->pruefen($request->post, 'passwort', 2);
         $email = Konten::email($request->text('email'));
         $drossel = new Drossel($this->db);
-        $ip = 'passwort-ip:' . $this->app->clientIp($request);
+        $ip = 'passwort-ip:' . $this->app->clientAnschluss($request);
         $adresse = 'passwort-mail:' . hash('sha256', $email);
         $drossel->pruefen($ip, self::MAX_JE_IP, 3600);
         $drossel->zaehlen($ip, 3600);

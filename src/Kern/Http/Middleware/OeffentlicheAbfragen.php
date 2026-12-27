@@ -47,7 +47,7 @@ final class OeffentlicheAbfragen implements MiddlewareInterface
         $max = (int) ($this->app->config['oeffentlich_max_je_minute'] ?? self::MAX_JE_MINUTE);
         if ($max > 0) {
             $drossel = new Drossel($this->app->db);
-            $ziel = 'oeffentlich:ip:' . $this->app->clientIp(PsrBruecke::request($request));
+            $ziel = 'oeffentlich:ip:' . $this->app->clientAnschluss(PsrBruecke::request($request));
             try {
                 $drossel->pruefen($ziel, $max, 60);
             } catch (FachFehler $e) {

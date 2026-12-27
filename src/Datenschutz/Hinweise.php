@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Wettkampf\Datenschutz;
 
+use Wettkampf\Meldung\Adressbestaetigung;
 use Wettkampf\Meldung\Einladungen;
 use Wettkampf\Turnier\SystemEinstellungen;
 use Wettkampf\Kern\Db\Database;
@@ -105,6 +106,7 @@ final class Hinweise
             $a[] = self::abschnitt(t('{nr}. Einladungen zu künftigen Turnieren (freiwillig)', ['nr' => $nr++]), [
                 t('Wer bei der Anmeldung ausdrücklich einwilligt, wird per E-Mail zu künftigen Turnieren des Veranstalters eingeladen (Art. 6 Abs. 1 lit. a DSGVO). Die Einwilligung ist freiwillig und keine Bedingung für die Teilnahme.'),
                 t('Gespeichert werden E-Mail-Adresse, Name, Dojo sowie Zeitpunkt und Wortlaut der Einwilligung – getrennt von den Turnierdaten, daher auch nach deren Pseudonymisierung. Widerruf jederzeit mit Wirkung für die Zukunft über den Link in jeder Einladung oder formlos an den Kontakt in Abschnitt 1; die Adresse wird dann gelöscht. Ohne erneute Einwilligung löschen wir sie spätestens {monate} Monate nach der letzten Einwilligung.', ['monate' => Einladungen::GUELTIG_MONATE]),
+                t('Eingeladen wird nur, wer seine E-Mail-Adresse über den Link in der Eingangsbestätigung bestätigt hat; auch der Zeitpunkt der Bestätigung wird gespeichert. Ohne Bestätigung verwerfen wir die Einwilligung nach {tage} Tagen.', ['tage' => Adressbestaetigung::EINLADUNG_TAGE]),
             ]);
         }
         if ($e['fotos']) {

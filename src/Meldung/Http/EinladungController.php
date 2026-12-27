@@ -32,7 +32,7 @@ final class EinladungController extends Controller
         $einladungen = $this->app->einladungen();
         $basis = rtrim((string) ($this->app->mailKonfiguration()['oeffentliche_url'] ?? ''), '/');
         $basis = preg_match('#^https?://#', $basis) ? $basis : '';
-        $csv = "\xEF\xBB\xBF" . '"E-Mail";"Name";"Dojo";"Eingewilligt am";"Herkunft";"Abmeldelink"' . "\r\n";
+        $csv = "\xEF\xBB\xBF" . '"E-Mail";"Name";"Dojo";"Eingewilligt am";"Herkunft";"Abmeldelink";"Adresse bestätigt am"' . "\r\n";
         foreach ($einladungen->liste() as $z) {
             $link = $basis . url('einladung/abmelden/' . $z['id'] . '/' . $einladungen->token((int) $z['id'], (string) $z['email']));
             $csv .= implode(';', array_map(static function (mixed $w): string {
@@ -41,7 +41,7 @@ final class EinladungController extends Controller
                     $t = "'" . $t; // CSV-Injection (OWASP)
                 }
                 return '"' . str_replace('"', '""', $t) . '"';
-            }, [$z['email'], $z['name'], $z['dojo'], $z['eingewilligt_am'], $z['herkunft'], $link])) . "\r\n";
+            }, [$z['email'], $z['name'], $z['dojo'], $z['eingewilligt_am'], $z['herkunft'], $link, $z['bestaetigt_am'] ?? ''])) . "\r\n";
         }
         return Response::download($csv, 'einladungen-' . date('Ymd') . '.csv', 'text/csv; charset=utf-8');
     }

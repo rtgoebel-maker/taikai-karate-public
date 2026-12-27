@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Wettkampf\Kern\Http\Router;
 use Wettkampf\Meldung\Http\AnmeldungController;
+use Wettkampf\Meldung\Http\BestaetigungController;
 use Wettkampf\Meldung\Http\CoachController;
 use Wettkampf\Meldung\Http\EinladungController;
 use Wettkampf\Meldung\Http\ImportController;
@@ -23,6 +24,10 @@ return static function (Router $r): void {
     $r->get('/anmeldung/{id}/{code}/uebersicht', [AnmeldungController::class, 'uebersicht'], 'oeffentlich');
     $r->get('/anmeldung/{id}/{code}', [AnmeldungController::class, 'bearbeiten'], 'oeffentlich');
     $r->post('/anmeldung/{id}/{code}', [AnmeldungController::class, 'aendern'], 'oeffentlich');
+    // E-Mail-Adresse der Anmeldung bestätigen: GET zeigt nur, POST bestätigt
+    $r->get('/anmeldung-bestaetigen/{token}', [BestaetigungController::class, 'frage'], 'oeffentlich');
+    $r->post('/anmeldung-bestaetigen/{token}', [BestaetigungController::class, 'bestaetigen'], 'oeffentlich');
+    $r->post('/anmeldung/{id}/{code}/bestaetigung', [BestaetigungController::class, 'erneut'], 'oeffentlich');
     // „Meine Meldungen“: jedes angemeldete Konto (auch ein selbst angelegter Zugang vor der Zuordnung zum Dojo)
     $r->get('/coach', [CoachController::class, 'index'], 'konto');
     // Coaching-Portal je Turnier (nur eigenes Dojo; Freigabe durch die Turnierleitung)

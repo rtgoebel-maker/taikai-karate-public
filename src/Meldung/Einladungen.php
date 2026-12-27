@@ -16,6 +16,8 @@ use Wettkampf\Kern\Protokoll;
  *   vorausgewählt und keine Bedingung für die Anmeldung (Kopplungsverbot, Art. 7 Abs. 4).
  * - Gespeichert werden E-Mail, Name, Dojo, Herkunft, Zeitpunkt und Textfassung (Nachweis, Art. 7 Abs. 1) – installationsweit,
  *   unabhängig von der Pseudonymisierung des Turniers.
+ * - Eingeladen wird nur, wer die Adresse per Link bestätigt hat (Adressbestaetigung). Unbestätigte Einträge gibt es ohne E-Mail-Versand
+ *   und aus der Zeit davor; sie bleiben für den Export gespeichert.
  * - Widerruf jederzeit über den Link in jeder Einladung (ohne Anmeldung) oder durch die Administration; die Zeile wird gelöscht.
  * - Ohne erneute Einwilligung wird ein Eintrag nach GUELTIG_MONATE gelöscht (Speicherbegrenzung).
  */
@@ -45,30 +47,47 @@ final class Einladungen
     }
 
     /**
-     * Einwilligung speichern bzw. erneuern (gleiche Adresse: Zeitpunkt, Name und Dojo aktualisiert).
+     * Angaben zur Einwilligung (Nachweis) mit Zeitpunkt jetzt.
      *
      * @param array<string, mixed> $turnier
+     * @return array<string, string>
      */
-    public function einwilligen(string $email, string $name, string $dojo, array $turnier): void
+    public static function angaben(string $name, string $dojo, array $turnier): array
     {
-        $email = mb_strtolower(trim($email));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return;
-        }
-        $felder = [
+        return [
             'name' => mb_substr(trim($name), 0, 200),
             'dojo' => mb_substr(trim($dojo), 0, 200),
             'herkunft' => mb_substr('Anmeldung zu „' . $turnier['name'] . '“ (' . $turnier['datum'] . ')', 0, 250),
             'eingewilligt_am' => date('Y-m-d H:i:s'),
             'fassung' => self::fassung(),
         ];
-        $id = $this->db->wert('SELECT id FROM einladung WHERE email = ?', [$email]);
+    }
+
+    /**
+     * Einwilligung speichern bzw. erneuern (gleiche Adresse: Zeitpunkt, Name und Dojo aktualisiert). Ohne Nachweis der
+     * Adresse bleibt ein schon bestätigter Eintrag unverändert.
+     *
+     * @param array<string, string> $angaben siehe angaben()
+     */
+    public function eintragen(string $email, array $angaben, bool $bestaetigt): void
+    {
+        $email = mb_strtolower(trim($email));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+        $felder = array_intersect_key($angaben, array_flip(['name', 'dojo', 'herkunft', 'eingewilligt_am', 'fassung']))
+            + ['bestaetigt_am' => $bestaetigt ? date('Y-m-d H:i:s') : null];
+        $vorhanden = $this->db->eine('SELECT id, bestaetigt_am FROM einladung WHERE email = ?', [$email]);
+        if (!$bestaetigt && $vorhanden !== null && $vorhanden['bestaetigt_am'] !== null) {
+            return;
+        }
+        $id = $vorhanden['id'] ?? null;
         if ($id === null) {
             $id = $this->db->insert('einladung', $felder + ['email' => mb_substr($email, 0, 190)]);
         } else {
             $this->db->update('einladung', $felder, ['id' => $id]);
         }
-        (new Protokoll($this->db))->eintragen(null, 'einladung', (int) $id, 'eingewilligt', ['fassung' => $felder['fassung']]);
+        (new Protokoll($this->db))->eintragen(null, 'einladung', (int) $id, 'eingewilligt', ['fassung' => $angaben['fassung'] ?? '', 'bestaetigt' => $bestaetigt]);
     }
 
     /** @return list<array<string, mixed>> */
@@ -121,7 +140,7 @@ final class Einladungen
     }
 
     /**
-     * Einladung zu einem Turnier an alle Eingewilligten in die Warteschlange stellen (je Turnier einmal).
+     * Einladung zu einem Turnier an alle Eingewilligten mit bestätigter Adresse in die Warteschlange stellen (je Turnier einmal).
      *
      * @param array<string, mixed> $turnier
      * @param string $veranstalter Name des Veranstalters (erste Zeile der Datenschutz-Angaben bzw. Absender)
@@ -136,12 +155,18 @@ final class Einladungen
         if ((string) $turnier['datum'] < date('Y-m-d')) {
             throw new FachFehler(t('Das Turnier liegt in der Vergangenheit.'));
         }
+        $bestaetigte = array_filter($this->liste(), static fn(array $z): bool => $z['bestaetigt_am'] !== null);
+        if ($bestaetigte === []) {
+            throw new FachFehler(t('Es gibt noch keine Einwilligung mit bestätigter E-Mail-Adresse – nichts versendet.'));
+        }
         $anzahl = 0;
         $jetzt = date('Y-m-d H:i:s');
-        foreach ($this->liste() as $z) {
+        foreach ($bestaetigte as $z) {
             $abmelden = $post->link('einladung/abmelden/' . $z['id'] . '/' . $this->token((int) $z['id'], (string) $z['email']));
-            $text = ($z['name'] !== '' ? t('Hallo {name},', ['name' => $z['name']]) : t('Hallo zusammen,')) . "\n\n"
-                . ($z['dojo'] !== '' ? t('wir laden das Dojo {dojo} herzlich ein zu:', ['dojo' => $z['dojo']]) : t('wir laden Sie herzlich ein zu:')) . "\n\n"
+            $name = Postausgang::ohneLinks((string) $z['name']);
+            $dojo = Postausgang::ohneLinks((string) $z['dojo']);
+            $text = ($name !== '' ? t('Hallo {name},', ['name' => $name]) : t('Hallo zusammen,')) . "\n\n"
+                . ($dojo !== '' ? t('wir laden das Dojo {dojo} herzlich ein zu:', ['dojo' => $dojo]) : t('wir laden Sie herzlich ein zu:')) . "\n\n"
                 . "{$turnier['name']}\n" . self::datum((string) $turnier['datum']) . ($turnier['ort'] ? " · {$turnier['ort']}" : '') . "\n\n"
                 . ($turnier['meldeschluss'] ? t('Meldeschluss: {datum}', ['datum' => self::datum((string) $turnier['meldeschluss'])]) . "\n" : '')
                 . t('Zur Online-Anmeldung:') . ' ' . $post->link($anmeldepfad) . "\n"

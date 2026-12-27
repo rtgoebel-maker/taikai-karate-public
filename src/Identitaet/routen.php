@@ -34,7 +34,10 @@ return static function (Router $r): void {
     $r->post('/konto/sicherheit/vertrauen', [SicherheitController::class, 'vertrauenWiderrufen'], 'konto');
     $r->post('/logout', [AuthController::class, 'logout'], 'oeffentlich');
     // selbst angelegte Dojo-Konten und „Passwort vergessen“ (nur mit E-Mail-Versand)
-    $r->get('/konto/bestaetigen/{token}', [KontoController::class, 'bestaetigen'], 'oeffentlich');
+    $r->get('/konto/bestaetigen/{token}', [KontoController::class, 'bestaetigenFrage'], 'oeffentlich');
+    $r->post('/konto/bestaetigen/{token}', [KontoController::class, 'bestaetigen'], 'oeffentlich');
+    $r->get('/konto/email/{token}', [KontoController::class, 'emailFrage'], 'oeffentlich');
+    $r->post('/konto/email/{token}', [KontoController::class, 'emailBestaetigen'], 'oeffentlich');
     $r->get('/passwort-vergessen', [KontoController::class, 'vergessenFormular'], 'oeffentlich');
     $r->post('/passwort-vergessen', [KontoController::class, 'vergessen'], 'oeffentlich');
     $r->get('/passwort-neu/{token}', [KontoController::class, 'neuFormular'], 'oeffentlich');

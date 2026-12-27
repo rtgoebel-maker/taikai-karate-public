@@ -9,6 +9,7 @@
  * @var array{qr: string, schluessel: string, ziel: string, imLogin: bool}|null $einrichten
  * @var array<string, mixed> $konto eigene Angaben
  * @var int $min Mindestlänge Passwort
+ * @var string|null $emailOffen neue Adresse, die auf die Bestätigung wartet
  */
 $this->layout('layout', ['titel' => t('Konto & Sicherheit')]);
 ?>
@@ -28,6 +29,9 @@ $this->layout('layout', ['titel' => t('Konto & Sicherheit')]);
             <input name="telefon" maxlength="50" autocomplete="tel" value="<?= e((string) ($konto['telefon'] ?? '')) ?>"></label>
         <label><?= te('E-Mail-Adresse') ?> <span class="hilfe"><?= te('zugleich Anmeldename') ?></span>
             <input type="email" name="email" required maxlength="190" autocomplete="email" value="<?= e((string) ($konto['email'] ?? '')) ?>"></label>
+        <?php if ($emailOffen !== null): ?>
+            <p class="meldung meldung-hinweis klein"><?= th('Neue Adresse <strong>{email}</strong> wartet auf die Bestätigung: Bitte den Link in der E-Mail anklicken (24 Stunden gültig).', ['email' => $emailOffen]) ?></p>
+        <?php endif; ?>
         <label><?= te('Passwort') ?> <span class="hilfe"><?= te('nur nötig, wenn Sie die E-Mail-Adresse ändern') ?></span>
             <input type="password" name="passwort" autocomplete="current-password"></label>
         <?php if (!empty($konto['verein'])): ?>

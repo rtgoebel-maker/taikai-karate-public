@@ -6,6 +6,7 @@
  * @var array<string, mixed> $angaben
  * @var array<string, mixed> $preis
  * @var bool $eigenerVerein
+ * @var bool $emailOffen E-Mail-Adresse noch nicht bestätigt
  * @var array<string, mixed> $stand Bearbeitungsstand (AnmeldeStand)
  * @var array<string, mixed> $zahlungsangaben nummer (Verwendungszweck), Bank …
  * @var bool $zahlungVorFreigabe
@@ -39,8 +40,9 @@ $zeit = static fn (string $z): string => datum_de($z) . date(' H:i', (int) strto
     <section class="karte">
         <h2><?= te('Kontakt') ?></h2>
         <p><?= e($anmeldung['ansprechpartner']) ?><br>
-            <a href="mailto:<?= e($anmeldung['email']) ?>"><?= e($anmeldung['email']) ?></a>
+            <a href="mailto:<?= e($anmeldung['email']) ?>"><?= e($anmeldung['email']) ?></a><?= $emailOffen ? ' <span class="tag warn">' . te('E-Mail nicht bestätigt') . '</span>' : '' ?>
             <?= $anmeldung['telefon'] ? '<br>' . e($anmeldung['telefon']) : '' ?></p>
+        <?php if ($emailOffen): ?><p class="hilfe"><?= te('Das Dojo hat seine E-Mail-Adresse noch nicht bestätigt und erhält deshalb keine E-Mails zu Zahlung, Freigabe oder Ablehnung. Freigeben ist trotzdem möglich – im Zweifel anrufen.') ?></p><?php endif; ?>
         <?php if ($anmeldung['bemerkung']): ?><p><strong><?= te('Bemerkung:') ?></strong><br><?= nl2br(e($anmeldung['bemerkung'])) ?></p><?php endif; ?>
         <p class="klein"><?= te('Eingereicht {zeit}', ['zeit' => $zeit($anmeldung['eingereicht_am'])]) ?>
             <?= $anmeldung['geaendert_am'] ? te(' · geändert {zeit}', ['zeit' => $zeit($anmeldung['geaendert_am'])]) : '' ?>

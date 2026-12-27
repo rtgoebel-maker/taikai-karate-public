@@ -6,6 +6,7 @@ namespace Wettkampf\Datenschutz;
 
 use Wettkampf\Domain\TurnierPhase;
 use Wettkampf\Kern\Db\Database;
+use Wettkampf\Meldung\Adressbestaetigung;
 use Wettkampf\Meldung\Einladungen;
 use Wettkampf\Kern\Protokoll;
 
@@ -77,7 +78,9 @@ final class Fristen
                 $pseudonymisiert++;
             }
         }
-        (new Einladungen($this->db, ''))->aufraeumen($jetzt); // Einladungen ohne erneute Einwilligung (Speicherbegrenzung)
+        $einladungen = new Einladungen($this->db, '');
+        $einladungen->aufraeumen($jetzt); // Einladungen ohne erneute Einwilligung (Speicherbegrenzung)
+        (new Adressbestaetigung($this->db, $einladungen))->aufraeumen($jetzt); // nie bestätigte Einwilligungen
         if ($pseudonymisiert > 0 && $this->nachPseudonymisierung !== null) {
             ($this->nachPseudonymisierung)();
         }

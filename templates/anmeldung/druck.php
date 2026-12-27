@@ -15,6 +15,7 @@
  * @var string|null $rechnungLink Rechnung für das Dojo (nur wenn angeboten und bezahlt)
  * @var string|null $rechnungLeitung Rechnung auf Wunsch (Leitung)
  * @var bool $fuerDojo
+ * @var string|null $bestaetigungZiel Ziel für „Link erneut senden“, solange die E-Mail-Adresse nicht bestätigt ist
  */
 use Wettkampf\Meldung\AnmeldungService;
 use Wettkampf\Domain\Alter;
@@ -60,6 +61,13 @@ $zeit = static fn (string $z): string => datum_de($z) . date(' H:i', (int) strto
 <?php foreach (Session::flashHolen() as $meldung): ?>
     <div class="bildschirm-meldung"><?= e($meldung['text']) ?></div>
 <?php endforeach; ?>
+<?php if ($bestaetigungZiel !== null): ?>
+    <form class="bildschirm-meldung" method="post" action="<?= e($bestaetigungZiel) ?>">
+        <?= csrf_feld() ?>
+        <?= th('<strong>E-Mail-Adresse noch nicht bestätigt:</strong> Bitte den Link in der E-Mail an {email} anklicken. Bis dahin erhalten Sie keine E-Mails zu Zahlung und Freigabe; die Anmeldung selbst ist gespeichert. Adresse falsch? Dann über „Anmeldung bearbeiten“ korrigieren.', ['email' => $anmeldung['email']]) ?>
+        <button type="submit"><?= te('Link erneut senden') ?></button>
+    </form>
+<?php endif; ?>
 <div class="blatt">
     <?= $this->teil('druck/kopf', ['turnier' => $turnier, 'ueberschrift' => t('Anmeldung {dojo}', ['dojo' => $anmeldung['dojo']]), 'zusatz' => t('Anmelde-Nr. {nr}', ['nr' => $anmeldung['id']])]) ?>
 

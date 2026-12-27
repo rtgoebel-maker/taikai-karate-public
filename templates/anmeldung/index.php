@@ -72,7 +72,7 @@ $offen = array_filter($anmeldungen, static fn ($a) => $a['status'] === 'eingerei
         <?php foreach ($anmeldungen as $a): ?>
             <tr>
                 <td><a href="<?= e(url("turnier/$tid/anmeldung/{$a['id']}")) ?>"><?= e($a['dojo']) ?></a><?= !empty($a['eigener_verein']) ? ' <span class="tag warn" title="' . te('Meldung Ihres eigenen Dojos – Freigabe wird gekennzeichnet') . '">' . te('eigener Verein') . '</span>' : '' ?></td>
-                <td><?= e($a['ansprechpartner']) ?><br><a class="klein" href="mailto:<?= e($a['email']) ?>"><?= e($a['email']) ?></a></td>
+                <td><?= e($a['ansprechpartner']) ?><br><a class="klein" href="mailto:<?= e($a['email']) ?>"><?= e($a['email']) ?></a><?= $a['email_offen'] ? '<br><span class="tag warn">' . te('E-Mail nicht bestätigt') . '</span>' : '' ?></td>
                 <td class="rechts"><?= $a['teilnehmer'] ?></td>
                 <td class="rechts"><?= $a['teams'] ?></td>
                 <td class="rechts"><?= e(AnmeldungService::euro((int) $a['preis_cent'])) ?></td>

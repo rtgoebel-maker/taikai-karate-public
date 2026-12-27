@@ -120,6 +120,9 @@ final class Konten
     {
         $this->konto($id);
         $felder = $this->felder($daten, $id);
+        if ($felder['email'] !== $this->db->wert('SELECT email FROM benutzer WHERE id = ?', [$id])) {
+            $this->db->delete('konto_token', ['benutzer_id' => $id]); // offene Links gehören zur bisherigen Adresse
+        }
         $this->db->update('benutzer', $felder, ['id' => $id]);
         $this->protokoll($id, 'geaendert', ['email' => $felder['email'], 'verein_id' => $felder['verein_id']]);
     }
@@ -142,6 +145,16 @@ final class Konten
         return $geaendert ? $alt : null;
     }
 
+    /** Bestätigte neue E-Mail-Adresse eintragen; offene Links (auch an die bisherige Adresse) gelten nicht mehr. */
+    public function emailSetzen(int $id, string $email): void
+    {
+        $email = $this->freieEmail($email, $id);
+        $alt = (string) ($this->db->wert('SELECT email FROM benutzer WHERE id = ?', [$id]) ?? '');
+        $this->db->update('benutzer', ['email' => $email], ['id' => $id]);
+        $this->db->delete('konto_token', ['benutzer_id' => $id]);
+        $this->protokoll($id, 'eigene_angaben', ['email_alt' => $alt, 'email' => $email]);
+    }
+
     /** Neues Passwort: andere Sitzungen des Kontos enden bei ihrer nächsten Anfrage (App::anmeldungenPruefen). */
     public function passwortSetzen(int $id, string $passwort): void
     {
@@ -149,6 +162,8 @@ final class Konten
         self::passwortPruefen($passwort);
         $this->db->update('benutzer', ['passwort_hash' => password_hash($passwort, PASSWORD_DEFAULT)], ['id' => $id]);
         (new KontoVertrauen($this->db))->widerrufen($id); // neues Passwort: vertraute Geräte fragen wieder nach dem Code
+        // wer das alte Passwort kannte, soll auch keine neue Adresse mehr bestätigen können
+        $this->db->delete('konto_token', ['benutzer_id' => $id, 'zweck' => DojoKonten::ZWECK_EMAIL]);
         $this->protokoll($id, 'passwort_geaendert');
     }
 
@@ -383,6 +398,19 @@ final class Konten
         return mb_strtolower(trim($email));
     }
 
+    /** Gültige und (außer für Konto $id) unbenutzte E-Mail-Adresse, normalisiert. */
+    public function freieEmail(string $email, ?int $id): string
+    {
+        $email = self::email($email);
+        if ($email === '' || strlen($email) > 190 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new FachFehler(t('Bitte eine gültige E-Mail-Adresse angeben.'));
+        }
+        if ($this->db->wert('SELECT id FROM benutzer WHERE email = ? AND id <> ?', [$email, $id ?? 0]) !== null) {
+            throw new FachFehler(t('Für diese E-Mail-Adresse gibt es schon ein Konto.'));
+        }
+        return $email;
+    }
+
     public static function passwortPruefen(string $passwort): void
     {
         if (mb_strlen($passwort) < self::MIN_PASSWORT) {
@@ -402,13 +430,7 @@ final class Konten
     private function felder(array $daten, ?int $id): array
     {
         $text = static fn(string $feld, int $max) => mb_substr(trim(text_wert($daten[$feld] ?? '')), 0, $max);
-        $email = self::email(text_wert($daten['email'] ?? ''));
-        if ($email === '' || strlen($email) > 190 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            throw new FachFehler(t('Bitte eine gültige E-Mail-Adresse angeben.'));
-        }
-        if ($this->db->wert('SELECT id FROM benutzer WHERE email = ? AND id <> ?', [$email, $id ?? 0]) !== null) {
-            throw new FachFehler(t('Für diese E-Mail-Adresse gibt es schon ein Konto.'));
-        }
+        $email = $this->freieEmail(text_wert($daten['email'] ?? ''), $id);
         $vorname = $text('vorname', 100);
         $nachname = $text('nachname', 100);
         if ($vorname === '' || $nachname === '') {

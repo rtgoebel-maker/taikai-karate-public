@@ -90,7 +90,7 @@ final class TischController extends Controller
         $tatami = $kopplung->qrPruefen($tatamiid, $rolle, $token);
         // Anfragen je IP begrenzen (sonst lässt sich die Freigabeliste der Leitung fluten)
         $drossel = new Drossel($this->db);
-        $ziel = 'koppeln:' . $this->app->clientIp($request);
+        $ziel = 'koppeln:' . $this->app->clientAnschluss($request);
         $drossel->pruefen($ziel, 10, 600);
         $drossel->zaehlen($ziel, 600);
         unset($_SESSION['tisch']);

@@ -80,6 +80,7 @@ final class Pseudonymisierung
                     'grund' => null, 'uebernahme' => null, 'freigegeben_von' => null, 'zahlung_notiz' => null, 'zahlung_von' => null,
                 ], ['id' => $a['id']]);
                 $this->db->query('DELETE FROM konto_anmeldung WHERE anmeldung_uuid = ?', [$a['uuid']]);
+                $this->db->query('DELETE FROM anmeldung_bestaetigung WHERE anmeldung_uuid = ?', [$a['uuid']]);
                 $anmeldungen++;
             }
 
