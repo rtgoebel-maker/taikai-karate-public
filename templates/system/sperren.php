@@ -14,7 +14,8 @@ $aktive = count(array_filter($eintraege, static fn($e) => $e['aktiv']));
 <h1><?= te('Gesperrte Anmeldungen') ?></h1>
 <p class="leise"><?= te('Nach {n} falschen Eingaben (Passwort, Tatami-PIN, Leitungs-PIN, Einrichtungscode) ist die Anmeldung für diese Kombination aus Ziel und IP-Adresse gesperrt – erst 1 Minute, bei jeder weiteren Sperre doppelt so lange, höchstens 30 Minuten.', ['n' => AnmeldeSchutz::MAX_VERSUCHE]) ?>
     <?= te('Kommen sehr viele Fehlversuche von verschiedenen IPs, pausiert das Ziel für alle kurz (5 Minuten).') ?>
-    <?= te('In der Halle teilen sich oft alle Tablets eine IP – dann trifft eine Sperre alle Geräte dort.') ?></p>
+    <?= te('In der Halle teilen sich oft alle Tablets eine IP – dann trifft eine Sperre alle Geräte dort.') ?>
+    <?= te('Falsche Codes beim zweiten Faktor sperren die Code-Eingabe für das ganze Konto, unabhängig von der IP – dann ist das Passwort vermutlich bekannt und sollte geändert werden.') ?></p>
 
 <section class="karte">
     <h2><?= te('Aktuell ({n} gesperrt)', ['n' => $aktive]) ?></h2>
@@ -30,7 +31,7 @@ $aktive = count(array_filter($eintraege, static fn($e) => $e['aktiv']));
                         <?php else: ?><span class="tag warn"><?= te('Fehlversuche') ?></span><?php endif; ?></td>
                     <td><?= e($e['art']) ?></td>
                     <td><?= e($e['wer']) ?></td>
-                    <td><?= $e['alle_ips'] ? '<span class="leise">' . te('alle IPs – Pause nach {n} Fehlversuchen in einer Stunde', ['n' => AnmeldeSchutz::MAX_JE_ZIEL]) . '</span>' : '<code>' . e((string) $e['ip']) . '</code>' ?></td>
+                    <td><?= $e['alle_ips'] ? '<span class="leise">' . te('alle IPs – Pause nach {n} Fehlversuchen in einer Stunde', ['n' => AnmeldeSchutz::MAX_JE_ZIEL]) . '</span>' : ($e['ip'] === AnmeldeSchutz::JE_KONTO ? '<span class="leise">' . te('alle IPs – gilt für das Konto') . '</span>' : '<code>' . e((string) $e['ip']) . '</code>') ?></td>
                     <td><?php if ($e['aktiv']): ?><?= $e['alle_ips'] ? '' : te('{n}. Sperre', ['n' => $e['sperren']]) ?>
                         <?php else: ?><?= te('{n} von {max}', ['n' => $e['versuche'], 'max' => AnmeldeSchutz::MAX_VERSUCHE]) ?><?= $e['sperren'] > 0 ? ' <span class="leise klein">' . te('(schon {n}× gesperrt)', ['n' => $e['sperren']]) . '</span>' : '' ?><?php endif; ?></td>
                     <td class="nowrap"><?= e($zeit($e['geaendert_am'])) ?></td>

@@ -11,7 +11,7 @@ use Wettkampf\Kern\Http\Response;
 
 /**
  * System → Gesperrte Anmeldungen (nur Administration): laufende Sperren und Fehlversuche aus dem AnmeldeSchutz
- * (Login, Passwortbestätigung, Tatami- und Leitungs-PIN, Übergabe, Einrichtung) mit IP, dazu der Verlauf der letzten
+ * (Login, zweiter Faktor, Passwortbestätigung, Tatami- und Leitungs-PIN, Übergabe, Einrichtung) mit IP, dazu der Verlauf der letzten
  * 30 Tage. Sperren lassen sich vorzeitig aufheben (z. B. wenn sich jemand nur vertippt hat).
  */
 final class SperrenController extends Controller
@@ -36,7 +36,7 @@ final class SperrenController extends Controller
                 'zeit' => (string) $z['zeit'],
                 'aktion' => (string) $z['aktion'],
                 'von' => (string) ($z['benutzer'] ?? ''),
-                'ip' => isset($daten['ip']) && is_string($daten['ip']) && $daten['ip'] !== '*' ? $daten['ip'] : null,
+                'ip' => isset($daten['ip']) && is_string($daten['ip']) && !in_array($daten['ip'], ['*', AnmeldeSchutz::JE_KONTO], true) ? $daten['ip'] : null,
                 'sekunden' => isset($daten['sekunden']) ? (int) $daten['sekunden'] : null,
             ] + $this->beschreibung($ziel);
         }
@@ -67,6 +67,7 @@ final class SperrenController extends Controller
         $id = (int) $wert;
         return match ($art) {
             'login' => ['art' => t('Anmeldung||Login'), 'wer' => $wert],
+            'mfa' => ['art' => t('Code (zweiter Faktor)'), 'wer' => $this->konto($id)],
             'uebergabe' => ['art' => t('Übergabe an den Hallen-Laptop'), 'wer' => $wert],
             'passwort-bestaetigung' => ['art' => t('Passwort bestätigen'), 'wer' => $this->konto($id)],
             'system-passwort' => ['art' => t('Passwort bestätigen (E-Mail-Versand)'), 'wer' => $this->konto($id)],

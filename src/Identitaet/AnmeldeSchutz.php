@@ -20,6 +20,9 @@ use Wettkampf\Kern\Protokoll;
  * Zwangspause (ZIEL_PAUSE_SEKUNDEN) – bewusst kurz, damit niemand ein Konto mit absichtlich
  * falschen Passwörtern dauerhaft aussperren kann.
  *
+ * Der zweite Faktor zählt mit JE_KONTO statt der IP: Dort kennt der Angreifer das Passwort schon, deshalb gilt die volle
+ * Sperre für das Konto, egal von welcher IP.
+ *
  * Ziel und IP stehen zusätzlich im Klartext (System → Gesperrte Anmeldungen). Einträge ohne Aktivität werden nach
  * AUFBEWAHRUNG_SEKUNDEN gelöscht (Datensparsamkeit); damit beginnt auch die Sperrstufe nach einem ruhigen Tag neu.
  */
@@ -32,6 +35,8 @@ final class AnmeldeSchutz
     private const MAX_SEKUNDEN = 1800;
     private const ZIEL_FENSTER_SEKUNDEN = 3600;
     public const AUFBEWAHRUNG_SEKUNDEN = 86400;
+    /** Statt der IP, wenn die Sperre für das ganze Konto gelten soll (zweiter Faktor; kann keine echte IP sein) */
+    public const JE_KONTO = 'konto';
     /** Platzhalter statt IP für den Zähler je Ziel über alle IPs (kann keine echte IP sein) */
     private const ALLE_IPS = '*';
 

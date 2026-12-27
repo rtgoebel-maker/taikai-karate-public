@@ -23,6 +23,12 @@ use Wettkampf\Kern\Http\Controller;
 
 final class AuthController extends Controller
 {
+    /** Höchstens so viele Anmeldecodes per E-Mail je Konto in CODE_MAIL_SEKUNDEN (Login und „Neuer Code“ zusammen). */
+    private const CODE_MAILS = 5;
+    /** Demo-Zugänge teilt sich oft eine ganze Schulungsgruppe */
+    private const CODE_MAILS_DEMO = 40;
+    private const CODE_MAIL_SEKUNDEN = 900;
+
     /** bcrypt-Hash eines Passworts, das zu keinem Konto gehört (nur für gleiche Antwortzeit beim Login) */
 
     public function setupFormular(Request $request): Response
@@ -149,9 +155,13 @@ final class AuthController extends Controller
     public function code(Request $request): Response
     {
         $offen = ZweiterFaktor::gueltig();
+        $id = (int) $offen['benutzer'];
+        // je Konto statt je Sitzung und IP: Wer das Passwort kennt, könnte sonst durch neues Anmelden beliebig viele Codes probieren
+        $schutz = new AnmeldeSchutz($this->db);
+        $schutz->pruefen(self::codeZiel($id), AnmeldeSchutz::JE_KONTO);
         if (($offen['art'] ?? 'mail') === 'app') {
-            $id = (int) $offen['benutzer'];
             if (!$this->app->authenticatorApp()->pruefen($id, $request->text('code'))) {
+                $this->codeFalsch($id);
                 ZweiterFaktor::fehlversuch();
             }
             ZweiterFaktor::verwerfen();
@@ -161,8 +171,14 @@ final class AuthController extends Controller
                 Session::flash('hinweis', t('Mit Wiederherstellungscode angemeldet – noch {n} übrig. Unter „Konto & Sicherheit“ die App neu einrichten bzw. neue Codes erzeugen.', ['n' => $uebrig]));
             }
         } else {
-            $ergebnis = ZweiterFaktor::pruefen($request->text('code'));
+            try {
+                $ergebnis = ZweiterFaktor::pruefen($request->text('code'));
+            } catch (FachFehler $f) {
+                $this->codeFalsch($id);
+                throw $f;
+            }
         }
+        $schutz->erfolg(self::codeZiel($id), AnmeldeSchutz::JE_KONTO);
         if ($request->post('vertrauen') !== null) {
             (new KontoVertrauen($this->db))->merken($ergebnis['benutzer'], self::geraetName($request->header('user-agent') ?? ''));
             (new Protokoll($this->db))->eintragen(null, 'benutzer', $ergebnis['benutzer'], 'geraet_vertraut', ['tage' => KontoVertrauen::TAGE]);
@@ -170,16 +186,13 @@ final class AuthController extends Controller
         return $this->anmeldungAbschliessen($ergebnis['benutzer'], $ergebnis['zurueck']);
     }
 
-    /** Neuen Code per E-Mail schicken – auch statt der App (höchstens 3 je 10 Minuten und Konto). */
+    /** Neuen Code per E-Mail schicken – auch statt der App (Grenze je Konto: codeSenden). */
     public function codeNeu(Request $request): Response
     {
         $offen = ZweiterFaktor::offen() ?? throw new FachFehler(t('Bitte erneut mit E-Mail und Passwort anmelden.'));
         if ($offen['art'] === 'einrichten') {
             throw new FachFehler(t('Bitte zuerst die Authenticator-App einrichten.'));
         }
-        $drossel = new Drossel($this->db);
-        $drossel->pruefen('mfa-neu:' . $offen['benutzer'], 3, 600);
-        $drossel->zaehlen('mfa-neu:' . $offen['benutzer'], 600);
         $konto = $this->db->eine('SELECT email, name FROM benutzer WHERE id = ?', [$offen['benutzer']]) ?? throw new FachFehler(t('Konto nicht gefunden.'));
         if (filter_var((string) $konto['email'], FILTER_VALIDATE_EMAIL) === false) {
             throw new FachFehler(t('Für dieses Konto ist keine E-Mail-Adresse hinterlegt.'));
@@ -223,10 +236,42 @@ final class AuthController extends Controller
         return $this->seite('auth/wiederherstellung', ['codes' => $codes, 'weiter' => $ziel->headers['Location'] ?? url('/')]);
     }
 
+    private static function codeZiel(int $benutzerId): string
+    {
+        return 'mfa:' . $benutzerId;
+    }
+
+    /** Falschen Code je Konto zählen; löst er eine Sperre aus, den Inhaber warnen (höchstens einmal am Tag). */
+    private function codeFalsch(int $benutzerId): void
+    {
+        if (!(new AnmeldeSchutz($this->db))->fehlschlag(self::codeZiel($benutzerId), AnmeldeSchutz::JE_KONTO)) {
+            return;
+        }
+        $post = $this->app->postausgang();
+        $konto = $this->db->eine('SELECT email, name FROM benutzer WHERE id = ?', [$benutzerId]);
+        if ($post === null || $konto === null) {
+            return;
+        }
+        $drossel = new Drossel($this->db);
+        try {
+            $drossel->pruefen('mfa-warnung:' . $benutzerId, 1, 86400);
+        } catch (FachFehler) {
+            return;
+        }
+        $drossel->zaehlen('mfa-warnung:' . $benutzerId, 86400);
+        $post->einreihen((string) $konto['email'], t('Falsche Anmeldecodes – Taikai – Karate'), ZweiterFaktor::warnText((string) $konto['name'], $post->link('passwort-vergessen')), 'mfa_warnung');
+    }
+
+    /** Anmeldecode verschicken – nicht, solange die Code-Eingabe gesperrt ist, und je Konto begrenzt (keine Mailflut). */
     private function codeSenden(int $benutzerId, string $email, string $name, string $zurueck): void
     {
+        (new AnmeldeSchutz($this->db))->pruefen(self::codeZiel($benutzerId), AnmeldeSchutz::JE_KONTO);
+        $demo = (new Konten($this->db))->rechte($benutzerId)['demo'] ?? false;
+        $drossel = new Drossel($this->db);
+        $drossel->pruefen('mfa-mail:' . $benutzerId, $demo ? self::CODE_MAILS_DEMO : self::CODE_MAILS, self::CODE_MAIL_SEKUNDEN);
         $transport = Postausgang::transport($this->app->mailKonfiguration(), $this->app->wurzel)
             ?? throw new FachFehler(t('Der E-Mail-Versand ist nicht eingerichtet.'));
+        $drossel->zaehlen('mfa-mail:' . $benutzerId, self::CODE_MAIL_SEKUNDEN);
         $code = ZweiterFaktor::starten($benutzerId, $zurueck);
         try {
             $transport->senden($email, t('Ihr Anmeldecode – Taikai – Karate'), ZweiterFaktor::mailText($code, $name));

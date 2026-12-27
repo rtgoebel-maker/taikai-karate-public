@@ -16,7 +16,8 @@ use Wettkampf\Kern\Totp;
  *  - 'einrichten': Pflicht, aber weder App noch E-Mail möglich – die App wird jetzt eingerichtet
  *
  * Der Zustand gilt 10 Minuten (Einrichten: 20) und verträgt höchstens 5 Fehlversuche – danach muss das Passwort erneut
- * eingegeben werden (das wiederum begrenzt der AnmeldeSchutz).
+ * eingegeben werden. Das allein bremst niemanden, der das Passwort kennt: Falsche Codes zählt deshalb zusätzlich der
+ * AnmeldeSchutz je Konto, über Sitzungen und IPs hinweg (AuthController::code).
  */
 final class ZweiterFaktor
 {
@@ -128,6 +129,16 @@ final class ZweiterFaktor
             . t('Er gilt {minuten} Minuten und nur für diese Anmeldung.', ['minuten' => intdiv(self::GUELTIG_SEKUNDEN, 60)]) . "\n\n"
             . t('Sie haben sich gerade nicht angemeldet? Dann kennt jemand Ihr Passwort – bitte ändern Sie es umgehend') . "\n"
             . t('(Passwort vergessen bzw. Administration). Ohne diesen Code kommt niemand in Ihr Konto.') . "\n"
+            . "\n-- \n" . t('Diese Nachricht wurde automatisch von Taikai – Karate verschickt.');
+    }
+
+    /** Hinweis an den Kontoinhaber, wenn falsche Codes zur Sperre führten. */
+    public static function warnText(string $name, string $linkVergessen): string
+    {
+        return t('Guten Tag {name},', ['name' => $name]) . "\n\n"
+            . t('bei der Anmeldung mit Ihrem Konto wurde mehrmals ein falscher Code eingegeben. Die Code-Eingabe ist deshalb vorübergehend gesperrt.') . "\n\n"
+            . t('Das waren nicht Sie? Dann kennt vermutlich jemand Ihr Passwort – bitte setzen Sie sofort ein neues: {link}', ['link' => $linkVergessen]) . "\n\n"
+            . t('Haben Sie sich nur vertippt, warten Sie bitte kurz und melden sich dann erneut an.') . "\n"
             . "\n-- \n" . t('Diese Nachricht wurde automatisch von Taikai – Karate verschickt.');
     }
 }

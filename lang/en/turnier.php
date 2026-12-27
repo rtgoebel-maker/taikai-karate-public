@@ -398,6 +398,8 @@ return [
     'Fehlversuche' => 'Failed attempts',
     'Letzte Änderung' => 'Last change',
     'gesperrt bis {zeit}' => 'blocked until {zeit}',
+    'alle IPs – gilt für das Konto' => 'all IPs – applies to the account',
+    'Falsche Codes beim zweiten Faktor sperren die Code-Eingabe für das ganze Konto, unabhängig von der IP – dann ist das Passwort vermutlich bekannt und sollte geändert werden.' => 'Wrong second-factor codes block code entry for the whole account, regardless of the IP – the password is then probably known and should be changed.',
     'alle IPs – Pause nach {n} Fehlversuchen in einer Stunde' => 'all IPs – pause after {n} failed attempts within one hour',
     '{n}. Sperre' => 'block no. {n}',
     '{n} von {max}' => '{n} of {max}',
