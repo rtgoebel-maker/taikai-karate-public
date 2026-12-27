@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Wettkampf\Identitaet;
 
 use Wettkampf\Domain\FachFehler;
+use Wettkampf\Kern\Http\Session;
 use Wettkampf\Kern\Totp;
 
 /**
@@ -26,11 +27,24 @@ final class ZweiterFaktor
     public const MAX_VERSUCHE = 5;
     private const SCHLUESSEL = 'zweiter_faktor';
 
+    /**
+     * Offene Anmeldung an das eben geprüfte Passwort binden: Wird es geändert, bevor der Code eingegeben ist, gilt sie nicht mehr.
+     */
+    public static function passwortMerken(string $passwortHash): void
+    {
+        if (isset($_SESSION[self::SCHLUESSEL])) {
+            $_SESSION[self::SCHLUESSEL]['passwort'] = Session::merkmal($passwortHash);
+        }
+    }
+
     /** Neuen E-Mail-Code für ein Konto anlegen (ersetzt einen offenen). @return string Code im Klartext – nur für die Mail */
     public static function starten(int $benutzerId, string $zurueck, ?int $jetzt = null): string
     {
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $salz = bin2hex(random_bytes(16));
+        // „Neuer Code“ für dieselbe offene Anmeldung: Bindung ans Passwort behalten
+        $bisher = $_SESSION[self::SCHLUESSEL] ?? null;
+        $merkmal = is_array($bisher) && ($bisher['benutzer'] ?? null) === $benutzerId ? array_intersect_key($bisher, ['passwort' => true]) : [];
         $_SESSION[self::SCHLUESSEL] = [
             'art' => 'mail',
             'benutzer' => $benutzerId,
@@ -39,7 +53,7 @@ final class ZweiterFaktor
             'ablauf' => ($jetzt ?? time()) + self::GUELTIG_SEKUNDEN,
             'versuche' => 0,
             'zurueck' => $zurueck,
-        ];
+        ] + $merkmal;
         return $code;
     }
 

@@ -102,6 +102,7 @@ final class Auskunft
             $konten[] = [
                 'name' => trim(($b['vorname'] ?? '') . ' ' . ($b['nachname'] ?? '')) ?: $b['name'], 'login' => $b['login'], 'email' => $b['email'],
                 'telefon' => $b['telefon'], 'dojo' => $b['verein'], 'aktiv' => (bool) $b['aktiv'], 'angelegt_am' => $b['erstellt_am'],
+                'letzte_anmeldung_am' => $b['letzte_anmeldung_am'], 'letzte_anmeldung_ip' => $b['letzte_anmeldung_ip'],
                 'gilt_bis' => $b['ablauf_am'], 'authenticator_app' => $b['totp_geheimnis'] !== null,
                 'vertraute_geraete' => $this->db->alle('SELECT geraet, erstellt_am, ablauf FROM konto_vertrauen WHERE benutzer_id = ?', [$b['id']]),
                 'turnierrollen' => $this->db->alle('SELECT t.name AS turnier, r.rolle FROM turnier_rolle r JOIN turnier t ON t.id = r.turnier_id WHERE r.benutzer_id = ?', [$b['id']]),

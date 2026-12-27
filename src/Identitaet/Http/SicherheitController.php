@@ -113,7 +113,7 @@ final class SicherheitController extends Controller
         return $this->weiter('konto/sicherheit');
     }
 
-    /** Eigenes Passwort ändern (bisheriges nötig); vertraute Geräte fragen danach wieder nach dem Code. */
+    /** Eigenes Passwort ändern (bisheriges nötig); andere Geräte werden abgemeldet, vertraute Geräte fragen danach wieder nach dem Code. */
     public function passwort(Request $request): Response
     {
         $this->keinDemo();
@@ -123,13 +123,15 @@ final class SicherheitController extends Controller
         }
         Konten::passwortPruefen($neu);
         $id = $this->passwortBestaetigt($request);
-        (new Konten($this->db))->passwortSetzen($id, $neu);
+        $konten = new Konten($this->db);
+        $konten->passwortSetzen($id, $neu);
+        Session::passwortMerken($konten->passwortHash($id)); // diese Sitzung bleibt angemeldet, alle anderen enden
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
         $email = (string) ($this->db->wert('SELECT email FROM benutzer WHERE id = ?', [$id]) ?? '');
         $this->app->postausgang()?->einreihen($email, t('Passwort geändert – Taikai – Karate'), self::hinweisText(
-            t('das Passwort Ihres Kontos wurde gerade geändert. Vertraute Geräte fragen bei der nächsten Anmeldung wieder nach dem Code.'),
+            t('das Passwort Ihres Kontos wurde gerade geändert. Alle anderen Geräte wurden abgemeldet; vertraute Geräte fragen bei der nächsten Anmeldung wieder nach dem Code.'),
         ), 'konto_passwort_geaendert');
         $this->erfolg(t('Passwort geändert.'));
         return $this->weiter('konto/sicherheit');

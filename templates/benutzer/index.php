@@ -46,7 +46,7 @@ $dojoAuswahl = static function (?int $gewaehlt) use ($vereine): string {
 <?php endif; ?>
 
 <table class="tabelle" id="konten-liste">
-    <thead><tr><th><?= te('Name') ?></th><th><?= te('E-Mail') ?></th><th><?= te('Telefon') ?></th><th><?= te('Dojo') ?></th><th><?= te('Rechte') ?></th><th><?= te('Status') ?></th><th></th></tr></thead>
+    <thead><tr><th><?= te('Name') ?></th><th><?= te('E-Mail') ?></th><th><?= te('Telefon') ?></th><th><?= te('Dojo') ?></th><th><?= te('Rechte') ?></th><th><?= te('Status') ?></th><th title="<?= te('IP-Adressen werden nach {n} Tagen gelöscht', ['n' => Konten::IP_TAGE]) ?>"><?= te('Letzte Anmeldung') ?></th><th></th></tr></thead>
     <tbody>
     <?php foreach ($konten as $k): $id = (int) $k['id']; $istIch = $id === (int) $ich['id']; ?>
         <tr<?= $k['aktiv'] ? '' : ' class="inaktiv"' ?> data-suche="<?= e(mb_strtolower(trim($k['vorname'] . ' ' . $k['nachname'] . ' ' . $k['name'] . ' ' . $k['email'] . ' ' . ($k['verein'] ?? '')))) ?>">
@@ -60,6 +60,7 @@ $dojoAuswahl = static function (?int $gewaehlt) use ($vereine): string {
                 <?php foreach ($k['turniere'] as $t): ?><span class="tag" title="<?= te('Turnierleitung') ?>"><?= te('Leitung: {turnier}', ['turnier' => $t]) ?></span> <?php endforeach; ?>
             </td>
             <td><?= $k['aktiv'] ? '<span class="tag ok">' . te('aktiv') . '</span>' : '<span class="tag">' . te('deaktiviert') . '</span>' ?></td>
+            <td class="nowrap"><?php if ($k['letzte_anmeldung_am'] !== null): ?><?= e(datum_de(substr((string) $k['letzte_anmeldung_am'], 0, 10)) . ' ' . substr((string) $k['letzte_anmeldung_am'], 11, 5)) ?><?php if ($k['letzte_anmeldung_ip'] !== null): ?><br><span class="klein leise"><?= e($k['letzte_anmeldung_ip']) ?></span><?php endif; ?><?php else: ?>–<?php endif; ?></td>
             <td>
                 <details>
                     <summary class="knopf klein"><?= te('Bearbeiten') ?></summary>

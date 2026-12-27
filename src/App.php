@@ -205,17 +205,21 @@ final class App
 
     /**
      * Anmeldungen bei jeder Anfrage gegen die Datenbank prüfen (OWASP A07): deaktivierte oder
-     * gelöschte Konten, gelöschte Tatamis und geänderte Tatami-PINs melden sofort ab.
+     * gelöschte Konten, geänderte Passwörter, gelöschte Tatamis und geänderte Tatami-PINs melden sofort ab.
      */
     public function anmeldungenPruefen(): void
     {
         // Direkt aus der Sitzung lesen: auch Anmeldungen aus der Zeit vor den Rollen je Turnier werden übernommen
         $kontoId = $_SESSION['benutzer']['id'] ?? null;
         if ($kontoId !== null) {
-            $rechte = (new Konten($this->db))->rechte((int) $kontoId);
+            $konten = new Konten($this->db);
+            $rechte = $konten->rechte((int) $kontoId);
             if ($rechte === null) {
                 unset($_SESSION['benutzer']);
                 Session::flash('hinweis', 'Das Konto wurde deaktiviert oder gelöscht – bitte neu anmelden.');
+            } elseif (!Session::passwortGueltig($konten->passwortHash((int) $kontoId))) {
+                unset($_SESSION['benutzer']);
+                Session::flash('hinweis', t('Das Passwort dieses Kontos wurde geändert – bitte mit dem neuen Passwort anmelden.'));
             } else {
                 Session::rechteAktualisieren($rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo'], $rechte['kampfgericht']);
             }

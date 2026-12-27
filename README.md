@@ -100,6 +100,6 @@ Die Wertungsregeln folgen der Wettkampfordnung des Deutschen JKA-Karate Bundes (
 
 ## Kontakt und Unterstützung
 
-Fragen, Fehler und Ideen gerne an **feedback@taikai-karate.de** – oder direkt aus der Software über den Feedback-Knopf.
+Fragen, Fehler und Ideen gerne an **feedback@taikai-karate.de** – oder direkt aus der Software über den Feedback-Knopf. Sicherheitslücken bitte nicht öffentlich melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
 
 Die Software ist frei und kostenlos, entwickelt in der Freizeit und getestet auf echten Turnieren. Wenn sie Ihrem Verein Arbeit abnimmt, freuen wir uns über eine kleine Spende für Pflege, Sicherheit und Weiterentwicklung: **[Spenden über PayPal](https://www.paypal.com/donate/?hosted_button_id=D6HGYUXLQUBKJ)**. Die Spende geht an Privatpersonen; eine Spendenbescheinigung ist nicht möglich.

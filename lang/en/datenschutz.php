@@ -27,8 +27,8 @@ return [
         => 'Dojo account (optional): name, email address, phone, password (stored only as a hash), second factor if set up. The account is deleted automatically {monate} months after the tournament.',
     'Wettkampfleitung und Tischbesatzung: Name bzw. Gerätename und welche Eingaben und Änderungen sie vorgenommen haben (Änderungsverlauf zur Nachvollziehbarkeit der Ergebnisse).'
         => 'Tournament management and table officials: name or device name and which entries and changes they made (history, so that results remain traceable).',
-    'Technisch: Bei fehlgeschlagenen Anmeldeversuchen die IP-Adresse für höchstens 24 Stunden (Schutz vor dem Durchprobieren von Passwörtern); der Hoster speichert Zugriffsprotokolle nach seinen Vorgaben.'
-        => 'Technical data: for failed login attempts, the IP address for no more than 24 hours (protection against password guessing); the hosting provider stores access logs in accordance with its own policies.',
+    'Technisch: Bei fehlgeschlagenen Anmeldeversuchen die IP-Adresse für höchstens 24 Stunden (Schutz vor dem Durchprobieren von Passwörtern); bei Konten Zeitpunkt und IP-Adresse der letzten Anmeldung (Erkennen fremder Zugriffe), die IP-Adresse für höchstens 90 Tage; der Hoster speichert Zugriffsprotokolle nach seinen Vorgaben.'
+        => 'Technical data: for failed login attempts, the IP address for no more than 24 hours (protection against password guessing); for accounts, the time and IP address of the last login (to detect unauthorised access), with the IP address kept for no more than 90 days; the hosting provider stores access logs in accordance with its own policies.',
     'Die Statusseite wird {tage} Tage nach dem Turnier abgeschaltet.' => 'The status page is switched off {tage} days after the tournament.',
     'Anmeldung, Klasseneinteilung, Auslosung, Durchführung, Ergebnisse und Urkunden (Art. 6 Abs. 1 lit. b DSGVO): Name, Geburtsdatum, Geschlecht und Graduierung sind nötig, um die Starter nach der Wettkampfordnung in Alters- und Leistungsklassen einzuteilen und das Turnier durchzuführen.'
         => 'Registration, category assignment, draw, running the tournament, results and certificates (Art. 6(1)(b) GDPR): name, date of birth, gender and grade are required to assign competitors to age and grade categories in accordance with the competition rules and to run the tournament.',
@@ -207,6 +207,7 @@ return [
     'Konten ({anzahl})' => 'Accounts ({anzahl})',
     'Anmeldename' => 'Username',
     'E-Mail / Telefon' => 'Email / phone',
+    'Letzte Anmeldung / IP-Adresse' => 'Last login / IP address',
     'Angelegt / gilt bis' => 'Created / valid until',
     'unbegrenzt' => 'unlimited',
     'Authenticator-App' => 'Authenticator app',

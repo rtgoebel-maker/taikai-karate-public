@@ -26,6 +26,7 @@ $liste = static fn(array $zeilen, callable $text): string => implode('; ', array
             <tr><th><?= te('E-Mail / Telefon') ?></th><td><?= e((string) $k['email']) ?> · <?= e((string) ($k['telefon'] ?: '–')) ?></td></tr>
             <tr><th><?= te('Dojo') ?></th><td><?= e((string) ($k['dojo'] ?? '–')) ?></td></tr>
             <tr><th><?= te('Angelegt / gilt bis') ?></th><td><?= e((string) $k['angelegt_am']) ?> · <?= e((string) ($k['gilt_bis'] ?? t('unbegrenzt'))) ?></td></tr>
+            <tr><th><?= te('Letzte Anmeldung / IP-Adresse') ?></th><td><?= e((string) ($k['letzte_anmeldung_am'] ?? '–')) ?> · <?= e((string) ($k['letzte_anmeldung_ip'] ?? '–')) ?></td></tr>
             <tr><th><?= te('Authenticator-App') ?></th><td><?= $k['authenticator_app'] ? te('eingerichtet') : te('nein') ?> · <?= te('Passwort nur als Hash gespeichert') ?></td></tr>
             <tr><th><?= te('Vertraute Geräte') ?></th><td><?= e($liste($k['vertraute_geraete'], static fn(array $g): string => t('{geraet} (bis {ablauf})', ['geraet' => $g['geraet'], 'ablauf' => $g['ablauf']]))) ?></td></tr>
             <tr><th><?= te('Turnierrollen') ?></th><td><?= e($liste($k['turnierrollen'], static fn(array $r): string => $r['turnier'] . ': ' . $r['rolle'])) ?></td></tr>

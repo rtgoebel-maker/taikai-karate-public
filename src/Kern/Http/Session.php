@@ -66,7 +66,7 @@ final class Session
         return $abgelaufen;
     }
 
-    /** @return array{id: int, name: string, admin: bool, turniere: list<int>, verein?: int|null, demo?: bool, kampfgericht?: list<int>}|null */
+    /** @return array{id: int, name: string, admin: bool, turniere: list<int>, verein?: int|null, demo?: bool, kampfgericht?: list<int>, passwort?: string}|null */
     public static function benutzer(): ?array
     {
         $b = $_SESSION['benutzer'] ?? null;
@@ -141,8 +141,33 @@ final class Session
     public static function rechteAktualisieren(string $name, bool $admin, array $turniere, ?int $verein = null, bool $demo = false, array $kampfgericht = []): void
     {
         if (isset($_SESSION['benutzer']['id'])) {
-            $_SESSION['benutzer'] = ['id' => (int) $_SESSION['benutzer']['id'], 'name' => $name, 'admin' => $admin, 'turniere' => $turniere, 'verein' => $verein, 'demo' => $demo && !$admin, 'kampfgericht' => $kampfgericht];
+            $merkmal = array_intersect_key($_SESSION['benutzer'], ['passwort' => true]);
+            $_SESSION['benutzer'] = ['id' => (int) $_SESSION['benutzer']['id'], 'name' => $name, 'admin' => $admin, 'turniere' => $turniere, 'verein' => $verein, 'demo' => $demo && !$admin, 'kampfgericht' => $kampfgericht] + $merkmal;
         }
+    }
+
+    /** Sitzung an das aktuelle Passwort binden: nach der Anmeldung und nach der Änderung des eigenen Passworts. */
+    public static function passwortMerken(?string $passwortHash): void
+    {
+        if (isset($_SESSION['benutzer']['id'])) {
+            $_SESSION['benutzer']['passwort'] = self::merkmal($passwortHash);
+        }
+    }
+
+    /**
+     * Gilt die Anmeldung noch für das aktuelle Passwort des Kontos? Anmeldungen von vor dieser Prüfung (ohne Merkmal)
+     * übernehmen einmalig das aktuelle Passwort.
+     */
+    public static function passwortGueltig(?string $passwortHash): bool
+    {
+        if (!isset($_SESSION['benutzer']['id'])) {
+            return false;
+        }
+        if (!isset($_SESSION['benutzer']['passwort'])) {
+            self::passwortMerken($passwortHash);
+            return true;
+        }
+        return hash_equals((string) $_SESSION['benutzer']['passwort'], self::merkmal($passwortHash));
     }
 
     /** Demo-Nutzer: Turnierleitung der Demo- und eigenen Turniere, ausgewählte Admin-Bereiche (Zugangsstufe 'demo'). */
@@ -164,7 +189,7 @@ final class Session
             'turnier_id' => $turnierId,
             'tatami_id' => $tatamiId,
             'name' => $bezeichnung,
-            'pin' => self::pinMerkmal($pinHash),
+            'pin' => self::merkmal($pinHash),
         ];
     }
 
@@ -211,7 +236,7 @@ final class Session
         if (!isset($_SESSION['tisch'])) {
             return false;
         }
-        $merkmal = self::pinMerkmal($pinHash);
+        $merkmal = self::merkmal($pinHash);
         if (!isset($_SESSION['tisch']['pin'])) {
             $_SESSION['tisch']['pin'] = $merkmal;
             return true;
@@ -219,9 +244,10 @@ final class Session
         return hash_equals((string) $_SESSION['tisch']['pin'], $merkmal);
     }
 
-    private static function pinMerkmal(?string $pinHash): string
+    /** Merkmal eines PIN- bzw. Passwort-Hashes: erkennt eine Änderung, ohne den Hash selbst in der Sitzung abzulegen. */
+    public static function merkmal(?string $hash): string
     {
-        return hash('sha256', (string) $pinHash);
+        return hash('sha256', (string) $hash);
     }
 
     /** Name für Audit-Log und „erfasst von“. */

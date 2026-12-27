@@ -24,6 +24,9 @@ final class Konten
     /** Demo-Nutzer (benutzer.rolle): wie Turnierleitung für alle Demo-Turniere und eigene Turniere, keine Konten, keine sensiblen Bereiche. */
     public const ROLLE_DEMO = 'demo';
 
+    /** So lange bleibt die IP-Adresse der letzten Anmeldung gespeichert (Datensparsamkeit). */
+    public const IP_TAGE = 90;
+
     /** Vergleichs-Hash, wenn es kein Konto gibt: gleiche Antwortzeit, E-Mail nicht per Zeitmessung erkennbar. */
     public const KEIN_KONTO_HASH = '$2y$12$Di1AeObWAuWN2Y0x.aF4y.Ebrutvqb0LuMaP7rEdvP4j/f8MbMrIu';
 
@@ -139,6 +142,7 @@ final class Konten
         return $geaendert ? $alt : null;
     }
 
+    /** Neues Passwort: andere Sitzungen des Kontos enden bei ihrer nächsten Anfrage (App::anmeldungenPruefen). */
     public function passwortSetzen(int $id, string $passwort): void
     {
         $this->konto($id);
@@ -151,8 +155,26 @@ final class Konten
     /** Passwort des angemeldeten Kontos prüfen (Bestätigung vor sicherheitsrelevanten Änderungen). */
     public function passwortStimmt(int $id, string $passwort): bool
     {
+        $hash = $this->passwortHash($id);
+        return $hash !== null && password_verify($passwort, $hash);
+    }
+
+    /** Zeitpunkt und IP-Adresse der letzten erfolgreichen Anmeldung festhalten; alte IP-Adressen aller Konten löschen (ohne Cronjob). */
+    public function anmeldungMerken(int $id, string $ip, ?int $jetzt = null): void
+    {
+        $jetzt ??= time();
+        $this->db->update('benutzer', [
+            'letzte_anmeldung_am' => date('Y-m-d H:i:s', $jetzt),
+            'letzte_anmeldung_ip' => filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null,
+        ], ['id' => $id]);
+        $grenze = date('Y-m-d H:i:s', (int) strtotime('-' . self::IP_TAGE . ' days', $jetzt));
+        $this->db->query('UPDATE benutzer SET letzte_anmeldung_ip = NULL WHERE letzte_anmeldung_ip IS NOT NULL AND letzte_anmeldung_am < ?', [$grenze]);
+    }
+
+    public function passwortHash(int $id): ?string
+    {
         $hash = $this->db->wert('SELECT passwort_hash FROM benutzer WHERE id = ?', [$id]);
-        return is_string($hash) && password_verify($passwort, $hash);
+        return is_string($hash) ? $hash : null;
     }
 
     public function adminSetzen(int $id, bool $admin, int $ich): void
@@ -306,7 +328,7 @@ final class Konten
     {
         $konten = $this->db->alle(
             'SELECT b.id, b.email, b.vorname, b.nachname, b.name, b.telefon, b.verein_id, v.name AS verein,
-                    b.ist_admin, b.rolle, b.aktiv, b.erstellt_am,
+                    b.ist_admin, b.rolle, b.aktiv, b.erstellt_am, b.letzte_anmeldung_am, b.letzte_anmeldung_ip,
                     (SELECT COUNT(*) FROM konto_vertrauen kv WHERE kv.benutzer_id = b.id AND kv.ablauf >= ?) AS vertraut,
                     CASE WHEN b.totp_geheimnis IS NULL THEN 0 ELSE 1 END AS app
                FROM benutzer b LEFT JOIN verein v ON v.id = b.verein_id

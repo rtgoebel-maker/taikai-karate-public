@@ -52,7 +52,7 @@ final class Hinweise
             t('Meldende Personen (Ansprechpartner): Name, E-Mail-Adresse, Telefonnummer (freiwillig), Bemerkungen zur Anmeldung, Startgeld und Zahlungseingang.'),
             ($kontoMonate === 1 ? t('Dojo-Zugang (freiwillig): Name, E-Mail-Adresse, Telefon, Passwort (nur als Hash), ggf. zweiter Faktor. Der Zugang wird 1 Monat nach dem Turnier automatisch gelöscht.') : t('Dojo-Zugang (freiwillig): Name, E-Mail-Adresse, Telefon, Passwort (nur als Hash), ggf. zweiter Faktor. Der Zugang wird {monate} Monate nach dem Turnier automatisch gelöscht.', ['monate' => $kontoMonate])),
             t('Wettkampfleitung und Tischbesatzung: Name bzw. Gerätename und welche Eingaben und Änderungen sie vorgenommen haben (Änderungsverlauf zur Nachvollziehbarkeit der Ergebnisse).'),
-            t('Technisch: Bei fehlgeschlagenen Anmeldeversuchen die IP-Adresse für höchstens 24 Stunden (Schutz vor dem Durchprobieren von Passwörtern); der Hoster speichert Zugriffsprotokolle nach seinen Vorgaben.'),
+            t('Technisch: Bei fehlgeschlagenen Anmeldeversuchen die IP-Adresse für höchstens 24 Stunden (Schutz vor dem Durchprobieren von Passwörtern); bei Konten Zeitpunkt und IP-Adresse der letzten Anmeldung (Erkennen fremder Zugriffe), die IP-Adresse für höchstens 90 Tage; der Hoster speichert Zugriffsprotokolle nach seinen Vorgaben.'),
         ]);
 
         $live = $e['live_tage'] > 0 ? ($e['live_tage'] === 1 ? t('Die Statusseite wird 1 Tag nach dem Turnier abgeschaltet.') : t('Die Statusseite wird {tage} Tage nach dem Turnier abgeschaltet.', ['tage' => $e['live_tage']])) : '';

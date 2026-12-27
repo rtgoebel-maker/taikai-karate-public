@@ -70,6 +70,9 @@ final class BenutzerController extends Controller
             $schutz->erfolg($ziel, $ip);
         }
         $konten->passwortSetzen($id, $neu);
+        if ($id === $this->ich()) {
+            Session::passwortMerken($konten->passwortHash($id)); // diese Sitzung bleibt angemeldet, alle anderen enden
+        }
         $this->erfolg(t('Passwort geändert.'));
         return $this->weiter('benutzer');
     }

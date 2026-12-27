@@ -69,6 +69,8 @@ final class AuthController extends Controller
         $einrichtung->abschliessen();
         $rechte = (new Konten($this->db))->rechte($id) ?? throw new \RuntimeException('Konto fehlt nach dem Anlegen.');
         Session::anmelden($id, $rechte['name'], true, [], $rechte['verein']);
+        Session::passwortMerken((new Konten($this->db))->passwortHash($id));
+        (new Konten($this->db))->anmeldungMerken($id, $this->app->clientIp($request));
         (new Protokoll($this->db))->eintragen(null, 'benutzer', $id, 'eingerichtet');
         $this->erfolg(t('Einrichtung abgeschlossen. Willkommen!'));
         return $this->weiter('/');
@@ -116,6 +118,7 @@ final class AuthController extends Controller
         if ($this->app->zweiterFaktorAktiv() && !(new KontoVertrauen($this->db))->vertraut($id)) {
             if ($this->app->authenticatorApp()->aktiv($id)) {
                 ZweiterFaktor::warten($id, $zurueck, 'app');
+                ZweiterFaktor::passwortMerken((string) $benutzer['passwort_hash']);
                 return $this->weiter('login/code');
             }
             // Demo-Zugang: Code per E-Mail, sobald ein Mailserver eingerichtet ist; ohne Mailserver keine Pflicht – sein Konto
@@ -124,13 +127,15 @@ final class AuthController extends Controller
                 $email = (string) ($benutzer['email'] ?? '');
                 if ($this->app->postausgang() !== null && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
                     $this->codeSenden($id, $email, $rechte['name'], $zurueck);
+                    ZweiterFaktor::passwortMerken((string) $benutzer['passwort_hash']);
                     return $this->weiter('login/code');
                 }
                 ZweiterFaktor::warten($id, $zurueck, 'einrichten');
+                ZweiterFaktor::passwortMerken((string) $benutzer['passwort_hash']);
                 return $this->weiter('login/app-einrichten');
             }
         }
-        return $this->anmeldungAbschliessen($id, $zurueck);
+        return $this->anmeldungAbschliessen($request, $id, $zurueck);
     }
 
     /** Eingabe des Codes (E-Mail oder Authenticator-App). */
@@ -154,7 +159,7 @@ final class AuthController extends Controller
 
     public function code(Request $request): Response
     {
-        $offen = ZweiterFaktor::gueltig();
+        $offen = $this->offeneAnmeldung();
         $id = (int) $offen['benutzer'];
         // je Konto statt je Sitzung und IP: Wer das Passwort kennt, könnte sonst durch neues Anmelden beliebig viele Codes probieren
         $schutz = new AnmeldeSchutz($this->db);
@@ -183,7 +188,7 @@ final class AuthController extends Controller
             (new KontoVertrauen($this->db))->merken($ergebnis['benutzer'], self::geraetName($request->header('user-agent') ?? ''));
             (new Protokoll($this->db))->eintragen(null, 'benutzer', $ergebnis['benutzer'], 'geraet_vertraut', ['tage' => KontoVertrauen::TAGE]);
         }
-        return $this->anmeldungAbschliessen($ergebnis['benutzer'], $ergebnis['zurueck']);
+        return $this->anmeldungAbschliessen($request, $ergebnis['benutzer'], $ergebnis['zurueck']);
     }
 
     /** Neuen Code per E-Mail schicken – auch statt der App (Grenze je Konto: codeSenden). */
@@ -221,7 +226,7 @@ final class AuthController extends Controller
 
     public function appEinrichten(Request $request): Response
     {
-        $offen = ZweiterFaktor::gueltig();
+        $offen = $this->offeneAnmeldung();
         if (($offen['art'] ?? '') !== 'einrichten' || !isset($offen['geheimnis'])) {
             throw new FachFehler(t('Bitte erneut mit E-Mail und Passwort anmelden.'));
         }
@@ -232,8 +237,24 @@ final class AuthController extends Controller
             ZweiterFaktor::fehlversuch();
         }
         ZweiterFaktor::verwerfen();
-        $ziel = $this->anmeldungAbschliessen($id, (string) $offen['zurueck']);
+        $ziel = $this->anmeldungAbschliessen($request, $id, (string) $offen['zurueck']);
         return $this->seite('auth/wiederherstellung', ['codes' => $codes, 'weiter' => $ziel->headers['Location'] ?? url('/')]);
+    }
+
+    /**
+     * Anmeldung, die auf den zweiten Faktor wartet – nicht mehr, wenn das Passwort inzwischen geändert wurde.
+     *
+     * @return array<string, mixed>
+     */
+    private function offeneAnmeldung(): array
+    {
+        $offen = ZweiterFaktor::gueltig();
+        $hash = (new Konten($this->db))->passwortHash((int) $offen['benutzer']);
+        if (isset($offen['passwort']) && !hash_equals((string) $offen['passwort'], Session::merkmal($hash))) {
+            ZweiterFaktor::verwerfen();
+            throw new FachFehler(t('Das Passwort dieses Kontos wurde geändert – bitte mit dem neuen Passwort anmelden.'));
+        }
+        return $offen;
     }
 
     private static function codeZiel(int $benutzerId): string
@@ -283,12 +304,14 @@ final class AuthController extends Controller
     }
 
     /** Angemeldet: Sitzung setzen, aufräumen, weiterleiten. */
-    private function anmeldungAbschliessen(int $benutzerId, string $zurueck): Response
+    private function anmeldungAbschliessen(Request $request, int $benutzerId, string $zurueck): Response
     {
         $konten = new Konten($this->db);
         $rechte = $konten->rechte($benutzerId) ?? throw new FachFehler(t('Das Konto ist nicht mehr aktiv.'));
         $istLeitung = $rechte['admin'] || $rechte['turniere'] !== [] || $rechte['demo'];
         Session::anmelden($benutzerId, $rechte['name'], $rechte['admin'], $rechte['turniere'], $rechte['verein'], $rechte['demo'], $rechte['kampfgericht']);
+        Session::passwortMerken($konten->passwortHash($benutzerId));
+        $konten->anmeldungMerken($benutzerId, $this->app->clientIp($request));
         (new Protokoll($this->db))->aufraeumen(); // Aufbewahrungsfrist globaler Einträge (ohne Cronjob)
         (new DojoKonten($this->db))->aufraeumen(); // abgelaufene Dojo-Konten (ohne Cronjob)
         // reines Coach-Konto: Startseite der Leitung ist gesperrt, also zu „Meine Meldungen“; reiner Hauptkampfrichter: zum Kampfgericht

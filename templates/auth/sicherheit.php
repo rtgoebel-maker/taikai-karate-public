@@ -42,7 +42,7 @@ $this->layout('layout', ['titel' => t('Konto & Sicherheit')]);
         <label><?= te('Bisheriges Passwort') ?> <input type="password" name="passwort" required autocomplete="current-password"></label>
         <label><?= te('Neues Passwort (mind. {min} Zeichen)', ['min' => (int) $min]) ?> <input type="password" name="neu" required minlength="<?= (int) $min ?>" autocomplete="new-password"></label>
         <label><?= te('Neues Passwort wiederholen') ?> <input type="password" name="neu2" required minlength="<?= (int) $min ?>" autocomplete="new-password"></label>
-        <p class="hilfe"><?= $mailMoeglich ? te('Danach fragen auch vertraute Geräte wieder nach dem Code; Sie erhalten eine Bestätigung per E-Mail.') : te('Danach fragen auch vertraute Geräte wieder nach dem Code.') ?></p>
+        <p class="hilfe"><?= $mailMoeglich ? te('Alle anderen Geräte werden abgemeldet, und vertraute Geräte fragen wieder nach dem Code; Sie erhalten eine Bestätigung per E-Mail.') : te('Alle anderen Geräte werden abgemeldet, und vertraute Geräte fragen wieder nach dem Code.') ?></p>
         <div><button class="knopf primaer" type="submit"><?= te('Passwort ändern') ?></button></div>
     </form>
 
