@@ -26,6 +26,9 @@ final class Database
         'phase', 'begegnung', 'auftritt', 'platzierung', 'tatami_nachricht', 'turnier_logo', 'korrekturantrag', 'audit_log',
     ];
 
+    /** Fehlercode von SQLite: „database is locked“ */
+    private const SQLITE_BUSY = 5;
+
     private int $transaktionsTiefe = 0;
 
     public function __construct(private readonly PDO $pdo, private readonly string $driver)
@@ -33,9 +36,29 @@ final class Database
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         if ($driver === 'sqlite') {
-            $this->pdo->exec('PRAGMA foreign_keys = ON');
-            $this->pdo->exec('PRAGMA journal_mode = WAL');
             $this->pdo->exec('PRAGMA busy_timeout = 5000');
+            $this->pdo->exec('PRAGMA foreign_keys = ON');
+            $this->walEinschalten();
+        }
+    }
+
+    /**
+     * Öffnen mehrere Prozesse eine neue Datenbank gleichzeitig (Hallen-Rechner: Server und Übertragung), meldet SQLite beim
+     * Umschalten auf WAL sofort „database is locked“, ohne busy_timeout abzuwarten – deshalb hier bis zu 5 Sekunden wiederholen.
+     */
+    private function walEinschalten(): void
+    {
+        $ende = microtime(true) + 5;
+        while (true) {
+            try {
+                $this->pdo->exec('PRAGMA journal_mode = WAL');
+                return;
+            } catch (\PDOException $f) {
+                if (($f->errorInfo[1] ?? null) !== self::SQLITE_BUSY || microtime(true) >= $ende) {
+                    throw $f;
+                }
+                usleep(random_int(5_000, 25_000));
+            }
         }
     }
 
