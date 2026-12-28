@@ -1,14 +1,14 @@
 <?php
 
 /*
- * Konfiguration für die Staging-Plattform (netcup Webhosting + Cloudflare).
+ * Konfiguration für eine nicht öffentliche Instanz (z. B. Staging) hinter Cloudflare Access.
  * Auf dem Server als config/config.php ablegen und die Platzhalter ersetzen.
- * Anleitung: docs/STAGING-NETCUP-CLOUDFLARE.md
+ * Anleitung: docs/CLOUDFLARE.md
  */
 return [
     'db' => [
         'driver' => 'mysql',
-        'host' => 'localhost',          // laut Plesk → Datenbanken
+        'host' => 'localhost',          // laut Kundenmenü des Hosters
         'port' => 3306,
         'name' => 'DATENBANKNAME',
         'user' => 'DATENBANKBENUTZER',

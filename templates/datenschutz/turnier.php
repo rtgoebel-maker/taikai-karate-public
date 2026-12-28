@@ -59,7 +59,7 @@ $zeit = static fn(?string $z) => $z === null ? '' : datum_de(date('Y-m-d', (int)
         <label><?= te('Datenschutzbeauftragte/r') ?> <span class="hilfe"><?= te('nur falls bestellt') ?></span>
             <input name="dsb" maxlength="300" value="<?= e($e['dsb']) ?>"></label>
         <label><?= te('Hoster mit Auftragsverarbeitungsvertrag') ?> <span class="hilfe"><?= te('leer lassen, wenn nur der Hallen-Laptop genutzt wird') ?></span>
-            <textarea name="hoster" rows="2" maxlength="600" placeholder="1blu AG, Stromstraße 1–5, 10555 Berlin"><?= e($e['hoster']) ?></textarea></label>
+            <textarea name="hoster" rows="2" maxlength="600" placeholder="z. B. 1blu GmbH, Riedemannweg 60, 13627 Berlin"><?= e($e['hoster']) ?></textarea></label>
         <label class="check"><input type="checkbox" name="cloudflare" value="1"<?= chk($e['cloudflare']) ?>> <?= te('Die Seiten laufen über Cloudflare (Abschnitt zu Cloudflare und möglicher Übermittlung in die USA)') ?></label>
         <label><?= te('Zuständige Aufsichtsbehörde') ?> <span class="hilfe"><?= te('Pflicht – Landesbehörde am Sitz des Vereins') ?></span>
             <textarea name="aufsicht" rows="2" maxlength="600" placeholder="Bayerisches Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach, www.lda.bayern.de"><?= e($e['aufsicht']) ?></textarea></label>
